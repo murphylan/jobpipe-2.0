@@ -32,16 +32,26 @@ it("loop heartbeat keeps a failed poll visible until actual recovery and stop re
 it("derived-write failure preserves a committed Receipt and journal, reports error, then replays without a second mutation", () => {
   const base = fixture(); mkdirSync(path.join(base, "data/inbox")); mkdirSync(path.join(base, "data/mirror"));
   writeFileSync(path.join(base, "data/mirror/ledger.csv"), "id,date_submitted,company,role,req_url,channel,score,role_family,resume_version,employment_type,submission_status,evidence,stage,last_contact_date,recruiter,next_action,next_action_date,jd_snapshot_path,notes\n");
+  writeFileSync(path.join(base, "data/jobs.json"), JSON.stringify({ jobs: [], version: 1, updatedAt: "2026-11-06T00:00:00Z" }));
   writeFileSync(path.join(base, "data/daily.json"), "{broken");
-  writeFileSync(path.join(base, "data/inbox/target.json"), JSON.stringify({ taskId: "target", event: "TARGET_SET", createdAt: "2026-11-06T12:00:00Z", payload: { date: "2026-11-06", target: 3 } }));
+  writeFileSync(path.join(base, "data/inbox/target.json"), JSON.stringify({ taskId: "target", event: "DISCOVERED", createdAt: "2026-11-06T12:00:00Z", payload: { job: { id: "job-1", company: "TestCo", role: "Engineer", channel: "Indeed", location: "Remote", remote: "remote", salaryPosted: null, salaryAnswer: null, matchPoints: [], redFlags: [], conclusion: "pending" } } }));
   expect(() => processInboxOnce(base, { nowMs: Date.now() + 2000 })).toThrow("corrupt");
   expect(readHeartbeatStatus(base).status).toBe("offline"); expect(readHeartbeatStatus(base).error).toContain("corrupt");
   const receipt = readFileSync(path.join(base, "data/receipts/target.json"), "utf8"); expect(JSON.parse(receipt).status).toBe("committed");
   expect(readFileSync(path.join(base, "data/daily.json"), "utf8")).toBe("{broken");
-  const target = readFileSync(path.join(base, "data/daily-targets.json"), "utf8");
+  const jobs = readFileSync(path.join(base, "data/jobs.json"), "utf8");
   writeFileSync(path.join(base, "data/daily.json"), JSON.stringify({ version: 1, updatedAt: "", days: {} }));
   expect(processInboxOnce(base, { nowMs: Date.now() + 2000, continuous: true })[0].outcome).toBe("duplicate");
-  expect(readFileSync(path.join(base, "data/daily-targets.json"), "utf8")).toBe(target);
+  expect(readFileSync(path.join(base, "data/jobs.json"), "utf8")).toBe(jobs);
   expect(readFileSync(path.join(base, "data/receipts/target.json"), "utf8")).toBe(receipt);
   expect(readHeartbeatStatus(base).status).toBe("online");
+});
+it("TARGET_SET does not trigger daily recalculation and is not blocked by a corrupt daily.json", () => {
+  const base = fixture(); mkdirSync(path.join(base, "data/inbox")); mkdirSync(path.join(base, "data/mirror"));
+  writeFileSync(path.join(base, "data/mirror/ledger.csv"), "id,date_submitted,company,role,req_url,channel,score,role_family,resume_version,employment_type,submission_status,evidence,stage,last_contact_date,recruiter,next_action,next_action_date,jd_snapshot_path,notes\n");
+  writeFileSync(path.join(base, "data/daily.json"), "{broken");
+  writeFileSync(path.join(base, "data/inbox/target.json"), JSON.stringify({ taskId: "target", event: "TARGET_SET", createdAt: "2026-11-06T12:00:00Z", payload: { date: "2026-11-06", target: 3 } }));
+  expect(processInboxOnce(base, { nowMs: Date.now() + 2000 })[0].outcome).toBe("committed");
+  expect(readFileSync(path.join(base, "data/daily.json"), "utf8")).toBe("{broken");
+  expect(JSON.parse(readFileSync(path.join(base, "data/receipts/target.json"), "utf8")).status).toBe("committed");
 });
