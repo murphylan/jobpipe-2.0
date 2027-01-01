@@ -39,11 +39,19 @@ it("derived-write failure preserves a committed Receipt and journal, reports err
   expect(readHeartbeatStatus(base).status).toBe("offline"); expect(readHeartbeatStatus(base).error).toContain("corrupt");
   const receipt = readFileSync(path.join(base, "data/receipts/target.json"), "utf8"); expect(JSON.parse(receipt).status).toBe("committed");
   expect(readFileSync(path.join(base, "data/daily.json"), "utf8")).toBe("{broken");
+  expect(existsSync(path.join(base, "data/.journal/target.json"))).toBe(true);
+  const run = readFileSync(path.join(base, "data/runs/target.json"), "utf8");
+  const changelog = readFileSync(path.join(base, "data/changelog.json"), "utf8");
   const jobs = readFileSync(path.join(base, "data/jobs.json"), "utf8");
   writeFileSync(path.join(base, "data/daily.json"), JSON.stringify({ version: 1, updatedAt: "", days: {} }));
   expect(processInboxOnce(base, { nowMs: Date.now() + 2000, continuous: true })[0].outcome).toBe("duplicate");
+  expect(existsSync(path.join(base, "data/.journal/target.json"))).toBe(false);
+  expect(readFileSync(path.join(base, "data/runs/target.json"), "utf8")).toBe(run);
+  expect(readFileSync(path.join(base, "data/changelog.json"), "utf8")).toBe(changelog);
   expect(readFileSync(path.join(base, "data/jobs.json"), "utf8")).toBe(jobs);
   expect(readFileSync(path.join(base, "data/receipts/target.json"), "utf8")).toBe(receipt);
+  const daily = JSON.parse(readFileSync(path.join(base, "data/daily.json"), "utf8"));
+  expect(Object.values(daily.days).map((d: any) => d.discovery)).toEqual([1]);
   expect(readHeartbeatStatus(base).status).toBe("online");
 });
 it("TARGET_SET does not trigger daily recalculation and is not blocked by a corrupt daily.json", () => {
