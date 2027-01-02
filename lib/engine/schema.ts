@@ -71,6 +71,12 @@ export const appStageSchema = z.enum([
   "ghosted",
 ]);
 
+export const followupDetailsSchema = z.object({
+  interviews:z.array(z.object({id:z.string().min(1),at:z.string().optional(),round:z.string().optional(),status:z.enum(["scheduled","completed","cancelled"]).optional(),result:z.string().optional(),summary:z.string().optional()})).optional(),
+  offer:z.object({salary:z.number().nonnegative().optional(),currency:z.string().optional(),period:z.string().optional(),location:z.string().optional(),startAt:z.string().optional(),terms:z.string().optional(),decisionDeadline:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),decision:z.enum(["pending","accepted","declined"]).optional()}).optional(),
+  rejectionReason:z.string().optional(),
+  communications:z.array(z.object({at:z.string(),source:z.string().optional(),ref:z.string().optional(),summary:z.string()})).optional(),
+});
 export const applicationSchema = z.looseObject({
   id: z.string().min(1),
   jobId: z.string().min(1),
