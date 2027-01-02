@@ -118,7 +118,7 @@ export default function Dashboard({
         <div>
           <div className="t">
             <h1>Today&apos;s run</h1>
-            <HelpTip id="run" text={`Remote 优先 · $120K+ · LinkedIn/Indeed`} />
+            <HelpTip id="run" text={`求职目标`} />
             <span className="pill">
               <i className={`dot live${offline ? " n" : ""}`} />
               {offline ? "Offline, retrying" : `Live · synced ${clock(synced)}`}
