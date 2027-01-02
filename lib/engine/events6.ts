@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { validateContextReference } from "./agent-context.ts";
 import { atomicWriteFileSync as writeFileSync } from "./storage.ts";
+import { validateAuthorization } from "../authorizations.ts";
 // Stage C events (execution protocol, 2026-11-08): read-back
 // checkpoints and submission attempts.
 //
@@ -44,7 +45,7 @@ const ATTEMPT_TRANSITIONS: Record<string, readonly string[]> = {
 type PlanFieldRec = { fieldKey: string; plannedValue?: unknown; valueKind: string; key: boolean };
 type PlanRec = {
   planId: string; jobId: string; runId: string; planVersion: number;
-  resumeVersion: string; status: string; planHash: string; fields: PlanFieldRec[];
+  resumeVersion: string; status: string; planHash: string; fields: PlanFieldRec[]; approvalBasis?: {kind:string;ref:string}|null;
 };
 export type CheckpointRec = {
   checkpointId: string; jobId: string; planId: string; planHash: string;
@@ -313,6 +314,8 @@ export function applyAttemptRecorded(baseDir: string, cs: GenericChangeSet): Eve
   const computedSetHash = checkpointSetHashOf(checkpoints, jobId, planRef.planId, planRef.planHash);
   if (computedSetHash !== checkpointSetHash)
     return { ok: false, errors: [`E_CHECKPOINT_STALE: checkpointSetHash does not match the current valid checkpoint set for plan ${planRef.planId}`] };
+  const authId = plan.approvalBasis?.kind === "batch-authorization" ? plan.approvalBasis.ref : null;
+  if (authId && approvalRef !== authId) return { ok: false, errors: ["E_AUTHORIZATION: approvalRef mismatch"] }; if (authId) { const e = validateAuthorization(baseDir, authId, jobId, stamp); if (e) return { ok: false, errors: [`E_AUTHORIZATION: ${e}`] }; }
   let summary = "";
   const result = commitFiles(baseDir, cs.taskId, ["attempts.json", "changelog.json"], () => {
     jobSubmissionGuard(baseDir, jobId);
@@ -331,6 +334,7 @@ export function applyAttemptRecorded(baseDir: string, cs: GenericChangeSet): Eve
       resumeVersion,
       checkpointSetHash,
       approvalRef,
+      ...(authId ? { authorizationId: authId } : {}),
       status: "recorded",
       outcome: null,
       evidence: [],

@@ -374,6 +374,7 @@ export const attemptRecordSchema = z.looseObject({
   resumeVersion: z.string().min(1),
   checkpointSetHash: z.string().min(1),
   approvalRef: z.string().min(1),
+  authorizationId: z.string().min(1).optional(),
   status: z.enum(["recorded", "confirmed", "not-submitted", "uncertain", "resolved-confirmed", "resolved-not-submitted", "escalated"]),
   outcome: z.string().nullable(),
   evidence: z.array(z.looseObject({ kind: z.string(), text: z.string() })),

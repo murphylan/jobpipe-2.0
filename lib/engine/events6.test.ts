@@ -73,7 +73,7 @@ function planCs(taskId: string, overrides: Record<string, unknown> = {}): Generi
     payload: {
       planId: "plan-run-1-v1", jobId: "job-1", runId: "run-1", activityId: "act-1", planVersion: 1,
       resumeVersion: "v1-job1", formUrl: "https://example.com/apply", fields: PLAN_FIELDS,
-      approvalBasis: { kind: "batch-authorization", ref: "chat-batch-1" }, ...overrides,
+      approvalBasis: { kind: "single-approval", ref: "chat-batch-1" }, ...overrides,
     },
   };
 }

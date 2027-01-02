@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { validateContextReference } from "./agent-context.ts";
 import { atomicWriteFileSync as writeFileSync } from "./storage.ts";
+import { validateAuthorization } from "../authorizations.ts";
 // Stage B event (execution protocol, 2026-11-08): PLAN_RECORDED.
 // The executor records a per-job form plan before any filling
 // starts. Every key answer must cite a source; the Engine
@@ -227,6 +228,7 @@ export function applyPlanRecorded(baseDir: string, cs: GenericChangeSet): EventR
     if (blocker) blockers.push(`${f.fieldKey}: ${blocker}`);
   }
   if (!approvalBasis) blockers.push("approval-basis: missing");
+  else if (approvalBasis.kind === "batch-authorization") { const e = validateAuthorization(baseDir, approvalBasis.ref, jobId, cs.createdAt); if (e) blockers.push(`authorization: ${e}`); }
   const status = blockers.length === 0 ? "approved" : "recorded";
   const planHash = planHashOf({ planId, jobId, runId, planVersion: Number(planVersion), resumeVersion, formUrl, fields });
   let summary = "";

@@ -29,8 +29,10 @@ function MuseCodeSettings() {
   const [notice, setNotice] = useState("");
   const [stage, setStage] = useState("screening");
   const [taskFile, setTaskFile] = useState("");
+  const [auths, setAuths] = useState<{id:string;jobIds?:string[];goalId?:string;maxJobs:number;expiresAt:string;revoked?:boolean}[]>([]);
   useEffect(() => {
     const abort = new AbortController();
+    fetchJson<{authorizations:typeof auths}>("/api/authorizations", abort.signal).then(d=>setAuths(d.authorizations)).catch(()=>{});
     fetchJson<MuseEnvironment>("/api/settings/muse", abort.signal).then(data => { setEnvironment(data); setBinary(data.settings.museBinary); setTaskFile(`${data.actualProjectRoot}/task.md`); }).catch(e => { if (!abort.signal.aborted) setError(String(e)); });
     return () => abort.abort();
   }, []);
@@ -122,11 +124,12 @@ function MuseCodeSettings() {
   </div>;
 }
 
+function AuthorizationSettings(){const [auths,setAuths]=useState<{id:string;jobIds?:string[];goalId?:string;maxJobs:number;expiresAt:string;revoked?:boolean}[]>([]);useEffect(()=>{const abort=new AbortController();fetchJson<{authorizations:typeof auths}>("/api/authorizations",abort.signal).then(d=>setAuths(d.authorizations)).catch(()=>{});return ()=>abort.abort();},[]);return <section><h3>投递授权</h3>{auths.length?auths.map(a=><p key={a.id}>{a.id} 范围 {a.jobIds?.join(",")||a.goalId||"-"} 期限 {a.expiresAt} 额度 {a.maxJobs} {a.revoked?"已撤销":a.expiresAt<new Date().toISOString()?"已过期":"有效"}</p>):<p>未设置授权，默认禁止自主投递</p>}</section>;}
 export default function SettingsView() {
   const [legacyOpen, setLegacyOpen] = useState(false);
   return <div className="content" style={{ maxWidth: 1080 }}>
     <div className="head"><div className="hicon"><Settings size={24} strokeWidth={1.6} /></div><div><h1>Settings</h1><p>配置 Muse 与 JobPipe 的连接、上下文和上报入口。</p></div></div>
-    <MuseHatchSettings />
+    <MuseHatchSettings /><AuthorizationSettings />
     <details onToggle={event => setLegacyOpen(event.currentTarget.open)}><summary>可选：Muse Code CLI（不同于 Hatch Muse）</summary>{legacyOpen && <MuseCodeSettings />}</details>
   </div>;
 }
