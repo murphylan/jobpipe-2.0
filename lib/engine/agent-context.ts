@@ -29,7 +29,9 @@ export function validateContextReference(base: string, payload: Record<string, u
   if (snapshot.requestTaskId !== payload.contextTaskId || snapshot.sessionId !== payload.runId || snapshot.digest !== payload.contextDigest || createHash("sha256").update(snapshot.content).digest("hex") !== snapshot.digest) throw new Error("E_CONTEXT: digest or run mismatch");
   const context = JSON.parse(snapshot.content);
   if (context.workspace !== path.resolve(base) || context.stage !== payload.stage || context.job?.jobId !== payload.jobId) throw new Error("E_CONTEXT: workspace/stage/job mismatch");
-  if (context.rules.some((rule: { file: string; body: string }) => readFileSync(path.join(base, rule.file), "utf8") !== rule.body)) throw new Error("E_CONTEXT: rules or Knowledge changed; request fresh context");
+  const quirksFile = path.join(base, "data/quirks.json");
+  if (context.quirksVersion !== (existsSync(quirksFile) ? JSON.parse(readFileSync(quirksFile, "utf8")).version : 0)) throw new Error("E_CONTEXT: quirks changed; request fresh context");
+  if (context.knowledgeVersion !== readKnowledge(base).version || context.rules.some((rule: { file: string; body: string }) => readFileSync(path.join(base, rule.file), "utf8") !== rule.body)) throw new Error("E_CONTEXT: rules or Knowledge changed; request fresh context");
 
   if (payload.status === "done") {
     const events: Record<string, string[]> = { discovery: ["DISCOVERED"], screening: ["SCREENED"], tailoring: ["TAILORED"], review: ["USER_DECIDED"], apply: ["APPLICATION_SUBMITTED"], ledger: ["APPLICATION_SUBMITTED", "FOLLOWUP_RECEIVED"] };
