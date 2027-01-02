@@ -160,6 +160,7 @@ it("refuses a second instance while residual web remains", async () => {
   rmSync(path.join(base, "data/.engine.lock"), { force: true });
   await expect(startRuntime(base, { port: nextPort(), webArgs: FAKE_WEB })).rejects.toThrow(/residual web/);
   writeFileSync(path.join(base, "data/engine/runtime.json"), JSON.stringify(record));
+  writeFileSync(path.join(base, "data/.engine.lock"), JSON.stringify({ pid: record.pid, token: record.lockToken, startedAt: record.startedAt }));
   await h.stop();
 }, 30000);
 
@@ -226,4 +227,22 @@ it("finalizes lifecycle after idle heartbeat failure and never touches the next 
   expect(readFileSync(path.join(base, "data/.engine.lock"), "utf8")).toBe(lockBefore);
   expect((await runtimeStatus(base)).state).toBe("Running");
   await stopRuntime(base); await next.stopped;
+}, 30000);
+
+
+it("never overwrites a new owner when the old instance lost its lock", async () => {
+  const base = workspace(); const old = await start(base);
+  const lockFile = path.join(base, "data/.engine.lock");
+  const recordFile = path.join(base, "data/engine/runtime.json");
+  const hbFile = path.join(base, "data/engine/heartbeat.json");
+  const newLock = JSON.stringify({ pid: process.pid, token: "new-owner-token", startedAt: new Date().toISOString() }) + "\n";
+  const record = JSON.parse(readFileSync(recordFile, "utf8"));
+  const newRecord = JSON.stringify({ ...record, lockToken: "new-owner-token" }, null, 2) + "\n";
+  const newHb = JSON.stringify({ updatedAt: new Date().toISOString(), status: "running", pid: process.pid }, null, 2) + "\n";
+  writeFileSync(lockFile, newLock); writeFileSync(recordFile, newRecord); writeFileSync(hbFile, newHb);
+  await expect(old.stop()).rejects.toThrow(/ownership lost/);
+  await expect(old.stopped).rejects.toThrow(/ownership lost/);
+  expect(readFileSync(lockFile, "utf8")).toBe(newLock);
+  expect(readFileSync(recordFile, "utf8")).toBe(newRecord);
+  expect(readFileSync(hbFile, "utf8")).toBe(newHb);
 }, 30000);

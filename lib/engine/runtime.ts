@@ -160,6 +160,7 @@ export async function startRuntime(base: string, opts: StartOptions = {}): Promi
       } else {
         // Engine terminated or lock lost: finalize this launcher lifecycle.
         terminal = error instanceof Error ? error : new Error(String(error));
+        try { daemon.stop(); } catch { /* ownership-aware cleanup only */ }
         cleanupLifecycle();
         rejectStopped(terminal);
       }

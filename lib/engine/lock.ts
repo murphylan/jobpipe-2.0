@@ -60,6 +60,14 @@ export function releaseLock(baseDir: string): void {
 }
 
 const held = new Map<string, string>();
+export function ownsHeldLock(baseDir: string): boolean {
+  const token = held.get(path.resolve(baseDir));
+  if (!token) return false;
+  try {
+    const owner = JSON.parse(readFileSync(lockPath(baseDir), "utf8"));
+    return owner.pid === process.pid && owner.token === token;
+  } catch { return false; }
+}
 export function withEngineLock<T>(baseDir: string, run: () => T): T {
   const key = path.resolve(baseDir);
   if (held.has(key)) return run();
