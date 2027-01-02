@@ -315,7 +315,7 @@ export function applyAttemptRecorded(baseDir: string, cs: GenericChangeSet): Eve
   if (computedSetHash !== checkpointSetHash)
     return { ok: false, errors: [`E_CHECKPOINT_STALE: checkpointSetHash does not match the current valid checkpoint set for plan ${planRef.planId}`] };
   const authId = plan.approvalBasis?.kind === "batch-authorization" ? plan.approvalBasis.ref : null;
-  if (authId) { const e = validateAuthorization(baseDir, authId, jobId, stamp); if (e) return { ok: false, errors: [`E_AUTHORIZATION: ${e}`] }; }
+  if (authId && approvalRef !== authId) return { ok: false, errors: ["E_AUTHORIZATION: approvalRef mismatch"] }; if (authId) { const e = validateAuthorization(baseDir, authId, jobId, stamp); if (e) return { ok: false, errors: [`E_AUTHORIZATION: ${e}`] }; }
   let summary = "";
   const result = commitFiles(baseDir, cs.taskId, ["attempts.json", "changelog.json"], () => {
     jobSubmissionGuard(baseDir, jobId);

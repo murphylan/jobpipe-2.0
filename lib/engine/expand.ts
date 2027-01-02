@@ -292,6 +292,7 @@ export function expandApplicationSubmitted(
   // cite one that ended confirmed / resolved-confirmed, and each
   // attempt can be consumed by at most one application. Jobs with no
   // attempts on record keep the pre-protocol path unchanged.
+  let authorizationId: string | undefined;
   const attemptsRaw = readJson(baseDir, "attempts.json");
   if (attemptsRaw === undefined) errors.push("attempts.json: corrupt");
   else if (attemptsRaw !== null) {
@@ -308,13 +309,14 @@ export function expandApplicationSubmitted(
         else if (attempt.status !== "confirmed" && attempt.status !== "resolved-confirmed")
           errors.push(`E_ATTEMPT_NOT_CONFIRMED: attempt ${attemptId} status is ${attempt.status}, expected confirmed or resolved-confirmed`);
         else if (attempt.applicationId) errors.push(`E_ATTEMPT_CONSUMED: attempt ${attemptId} already produced application ${attempt.applicationId}`);
+        else if (attempt.authorizationId) { if (attempt.resumeVersion !== payload.resumeVersion) errors.push("E_AUTHORIZATION: resumeVersion mismatch"); else authorizationId = attempt.authorizationId; }
       } else if (attempts.some((a) => a.jobId === payload.jobId)) {
         errors.push(`E_ATTEMPT_REQUIRED: job ${payload.jobId} has submission attempts on record; APPLICATION_SUBMITTED must cite a confirmed attemptId`);
       }
     }
   }
 
-  if (!hasApproval) { let okAuth=false; try{const at=readJson(baseDir,"attempts.json") as {attempts?:Record<string,unknown>[]}|null; const aid=typeof payload.attemptId==="string"?payload.attemptId:null; okAuth=!!at?.attempts?.some(a=>a.attemptId===aid&&a.authorizationId&&(a.status==="confirmed"||a.status==="resolved-confirmed"));}catch{} if(!okAuth) errors.push("E_EVIDENCE_MISSING: no user-approval evidence"); }
+  if (!hasApproval && !authorizationId) errors.push("E_EVIDENCE_MISSING: no user-approval evidence");
   if (errors.length) return { ok: false, errors };
 
   const ids = ledgerRows.map((r) => Number(r[0])).filter((n) => Number.isFinite(n));
@@ -330,6 +332,7 @@ export function expandApplicationSubmitted(
     ledgerRowId: String(ledgerId),
     resumeVersion: payload.resumeVersion,
     ...(payload.attemptId ? { attemptId: payload.attemptId } : {}),
+    ...(authorizationId ? { authorizationId } : {}),
     source: (job as { channel: string }).channel,
     collectedAt: changeset.createdAt,
     appliedAt,

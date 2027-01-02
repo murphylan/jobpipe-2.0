@@ -15,6 +15,7 @@ import path from "node:path";
 import { commitFiles, readJsonFile, type EventResult, type GenericChangeSet } from "./events.ts";
 import { changelogFileSchema, profileFileSchema, quirksFileSchema, resumeBlockSchema, resumesFileSchema, resumeVersionsFileSchema, skillFileSchema } from "./schema.ts";
 import { canonicalJson } from "./serialize.ts";
+import { grantInputSchema } from "../authorizations.ts";
 
 export const HIGH_APPROVAL_EVENTS = ["PROFILE_CHANGED", "RESUME_IMPORTED", "SKILL_REVISED", "APPLICATION_IMPORTED", "AUTHORIZATION_CHANGED"] as const;
 
@@ -153,13 +154,13 @@ export function applyQuirkLearned(baseDir: string, cs: GenericChangeSet): EventR
   return { ok: true, summary };
 }
 
-export function applyAuthorizationChanged(baseDir: string, cs: GenericChangeSet): EventResult {
+export function applyAuthorizationChanged(baseDir: string, cs: GenericChangeSet, quote = ""): EventResult {
   const p=cs.payload as Record<string,unknown>; const auth=p.authorization as Record<string,unknown>|undefined; const revokeId=typeof p.revokeId==="string"?p.revokeId:null;
-  if(!auth&&!revokeId)return{ok:false,errors:["E_SCHEMA: authorization or revokeId required"]}; if(auth&&(!auth.id||!auth.approvalBasis||typeof auth.maxJobs!=="number"||auth.maxJobs<1||!auth.expiresAt||String(auth.expiresAt)<new Date().toISOString()))return{ok:false,errors:["E_SCHEMA: invalid authorization"]};
+  if(!auth&&!revokeId)return{ok:false,errors:["E_SCHEMA: authorization or revokeId required"]}; const parsed=auth?grantInputSchema.safeParse(auth):null; if(auth&&(!parsed?.success||Date.parse(parsed.data.expiresAt)<=Date.now()||!quote.trim()))return{ok:false,errors:["E_SCHEMA: invalid authorization"]};
   let summary=""; const result=commitFiles(baseDir,cs.taskId,["authorizations.json","changelog.json"],()=>{
     const file=path.join(baseDir,"data","authorizations.json"); const data=existsSync(file)?readJsonFile(file) as {authorizations:Record<string,unknown>[];version:number}: {authorizations:[],version:0};
-    if(revokeId){const a=data.authorizations.find(x=>x.id===revokeId); if(a)a.revoked=true;}
-    if(auth){if(data.authorizations.some(x=>x.id===auth.id))throw new Error("E_DUPLICATE: authorization exists"); data.authorizations.push(auth);}
+    if(revokeId){const a=data.authorizations.find(x=>x.id===revokeId); if(!a)throw new Error("E_NOT_FOUND: revokeId"); a.revoked=true;}
+    if(auth){if(data.authorizations.some(x=>x.id===auth.id))throw new Error("E_DUPLICATE: authorization exists"); data.authorizations.push({...parsed!.data,approvalBasis:quote,approvedTaskId:cs.taskId});}
     writeFileSync(file,canonicalJson({...data,version:data.version+1,updatedAt:cs.createdAt}),"utf-8");
     writeChangelogEntry(baseDir,cs.createdAt,"authorization-changed","authorizations.json",data.version+1,cs.taskId); summary="AUTHORIZATION_CHANGED";});
   return result.ok?{ok:true,summary}:result;}
