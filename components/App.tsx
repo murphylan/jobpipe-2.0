@@ -28,13 +28,13 @@ const TITLES: Record<View, string> = {
   "jobs-applications": "综合记录与历史",
   resumes: "简历",
   knowledge: "知识",
-  skill: "Skill",
-  workflow: "Workflow",
-  engine: "Engine",
-  activity: "Activity",
-  changelog: "Changelog",
+  skill: "AI 助手规则",
+  workflow: "快速上手",
+  engine: "引擎诊断",
+  activity: "待我处理",
+  changelog: "变更记录",
   settings: "设置",
-  help: "Product Manual",
+  help: "产品手册",
 };
 
 const VIEW_IDS = Object.keys(TITLES) as View[];

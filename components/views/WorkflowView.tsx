@@ -47,7 +47,7 @@ export default function WorkflowView({
         </div>
         <div>
           <div className="t">
-            <h1>Workflow</h1>
+            <h1>快速上手</h1>
           </div>
           <p>一轮流程 · 每日 {target} 投递 · 只读</p>
         </div>

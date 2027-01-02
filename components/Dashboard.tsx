@@ -38,7 +38,7 @@ export default function Dashboard({
   // 右侧抽屉：点击任务行查看职位详情（不跳转页面）
   const [drawerJobId, setDrawerJobId] = useState<string | null>(null);
   // Activity 入口的实时信号：与 Activity 页同源（/api/activity 的 running + /api/engine 的心跳），只读。
-  const [workEnabled, setWorkEnabled] = useState<boolean | null>(null);
+  const [workEnabled, setWorkEnabled] = useState<boolean | null>(null); const [goalCount,setGoalCount]=useState<number|null>(null); const [mailAccount,setMailAccount]=useState<string|null|undefined>(undefined);
   const [recent, setRecent] = useState<{ taskId: string; event: string; summary: string; finishedAt: string }[] | null>(null);
   const [live, setLive] = useState<{ running: number; runningTitle: string | null; engineOnline: boolean | null; tasks?: BusinessTask[] }>({ running: 0, runningTitle: null, engineOnline: null });
   // 对账红条：检测活动与岗位不一致、收件箱积压、被拒事件（2026-11-05）
@@ -46,13 +46,13 @@ export default function Dashboard({
   useEffect(() => {
     const poller = pollInForeground(async signal => {
       try {
-        const [a, e, work] = await Promise.all([
+        const [a, e, work, goals, mail] = await Promise.all([
           fetchJson<{ running?: { title: string }[]; tasks?: BusinessTask[]; reporting?: { recentBusiness?: { taskId: string; event: string; summary: string; finishedAt: string }[] } }>("/api/activity", signal),
           fetchJson<{ heartbeat?: { status: string } }>("/api/engine", signal),
-          fetchJson<{ enabled: boolean }>("/api/settings/work", signal).catch(() => null),
+          fetchJson<{ enabled: boolean }>("/api/settings/work", signal).catch(() => null), fetchJson<{goals?:unknown[]}>("/api/goals",signal).catch(()=>null), fetchJson<{account?:string|null}>("/api/settings/mail",signal).catch(()=>null),
         ]);
         if (signal.aborted) return;
-        setWorkEnabled(work?.enabled ?? null);
+        setWorkEnabled(work?.enabled ?? null); setGoalCount(goals?.goals?.length ?? null); setMailAccount(mail ? (mail.account ?? null) : undefined);
         setRecent(a.reporting?.recentBusiness ?? null);
         const r = a.running ?? [];
         const count = freshRuntimeCount(r, a.tasks ?? []);
@@ -72,6 +72,8 @@ export default function Dashboard({
   }, []);
 
   const { ledger, today } = snap;
+  const prepSteps=[{label:"1. 完善个人资料",state:snap.profile?"已准备":"待准备",hint:"复制指令：帮我完善个人资料"},{label:"2. 设定求职目标",state:goalCount===null?"状态未知":goalCount>0?"已准备":"待准备",hint:"复制指令：帮我设定求职目标"},{label:"3. 准备简历",state:snap.resumeVersions.versions.length>0?"已准备":"待准备",hint:"复制指令：帮我导入并检查简历"},{label:"4. 连接 AI 助手与邮箱（推荐）",state:mailAccount===undefined?"状态未知":mailAccount?"邮箱已配置":"邮箱未配置（推荐）",hint:"在设置中完成 AI 助手接入；历史确认不代表当前在线"}];
+  const prepDone=!!snap.profile && (goalCount??0)>0 && snap.resumeVersions.versions.length>0;
   const st = todayStats(ledger, today);
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   const plan = snap.dailyTargets.targets[today] ?? 20;
@@ -119,6 +121,7 @@ export default function Dashboard({
           ⚠️ jobs.json {snap.jobsSource === "corrupt" ? "解析失败" : "缺失"}：Jobs 与存货暂不可信（读到空数组），ledger 不受影响。请先修复 jobs.json 再继续记账。
         </div>
       )}
+      {!prepDone && <section aria-label="快速上手四步引导" style={{background:"#fff",border:"1px solid #dbe7f3",borderRadius:12,padding:16,marginBottom:14}}><h2 style={{margin:"0 0 8px"}}>快速上手</h2><p>按顺序准备即可，引导不是强制门禁，可随时使用下方工作台。</p>{prepSteps.map(s=><div key={s.label} style={{display:"flex",justifyContent:"space-between",gap:12,padding:"6px 0"}}><span>{s.label}<br/><small>{s.hint}</small></span><b>{s.state}</b></div>)}</section>}
       <div className="head">
         <div className="hicon">
           <CircleCheck size={24} strokeWidth={1.6} />
