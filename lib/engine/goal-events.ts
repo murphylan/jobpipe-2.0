@@ -20,7 +20,8 @@ export function applyGoalChanged(baseDir: string, cs: GenericChangeSet): EventRe
     } else {
       const goal = data.goals.find(g => g.id === input.id);
       if (!goal) throw new Error("E_GUARD: goal not found");
-      const merged = jobGoalSchema.parse({ ...goal, ...input, id: goal.id, createdAt: goal.createdAt, updatedAt: cs.createdAt }) as JobGoal;
+      const salary = input.salary && typeof input.salary === "object" && !Array.isArray(input.salary) ? { ...(goal.salary ?? {}), ...(input.salary as object) } : input.salary;
+      const merged = jobGoalSchema.parse({ ...goal, ...input, ...(input.salary !== undefined ? { salary } : {}), id: goal.id, createdAt: goal.createdAt, updatedAt: cs.createdAt }) as JobGoal;
       Object.assign(goal, merged);
     }
     data.version += 1;

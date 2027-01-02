@@ -28,6 +28,9 @@ describe("job goals", () => {
     expect(goals).toHaveLength(2);
     expect(goals.find(g => g.id === "goal-g1")).toMatchObject({ priority: 20, status: "paused", roles: ["Full-stack"], salary: null });
     expect(goals.find(g => g.id === "goal-consult")?.status).toBe("ended");
+    expect(send("g6", { action: "update", goal: { id: "goal-g1", salary: { amount: 150000, currency: "USD", period: "year" } } })[0].outcome).toBe("committed");
+    expect(send("g7", { action: "update", goal: { id: "goal-g1", salary: { amount: 160000 } } })[0].outcome).toBe("committed");
+    expect(readGoals(base).goals.find(g => g.id === "goal-g1")?.salary).toEqual({ amount: 160000, currency: "USD", period: "year" });
   }, 30000);
   it("context loads active goals only; invalid goals file is isolated", () => {
     send("g1", { action: "add", goal: { name: "活跃目标" } });
