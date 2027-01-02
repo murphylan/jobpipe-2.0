@@ -77,7 +77,7 @@ export const followupDetailsSchema = z.object({
   rejectionReason:z.string().optional(),
   communications:z.array(z.object({at:z.string(),source:z.string().optional(),ref:z.string().optional(),summary:z.string()})).optional(),
 });
-export const applicationSchema = z.looseObject({
+export const applicationSchema = z.looseObject({ ...followupDetailsSchema.shape,
   id: z.string().min(1),
   jobId: z.string().min(1),
   ledgerRowId: z.string().nullable(),

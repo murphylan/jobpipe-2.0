@@ -19,7 +19,7 @@ import path from "node:path";
 import { backupData } from "../backup.ts";
 import { parseCsv } from "../csv.ts";
 import { beginJournal, commitJournal, restoreJournal } from "./journal.ts";
-import { applicationsFileSchema, changelogFileSchema, jobsFileSchema } from "./schema.ts";
+import { applicationsFileSchema, changelogFileSchema, followupDetailsSchema, jobsFileSchema } from "./schema.ts";
 import { canonicalJson, csvField } from "./serialize.ts";
 import { validateDataDir } from "./validate.ts";
 
@@ -101,6 +101,7 @@ export function applyFollowupReceived(baseDir: string, cs: GenericChangeSet): Ev
       app.stage = stage;
       if (typeof cs.payload.nextAction === "string") app.nextAction = cs.payload.nextAction;
       if (typeof cs.payload.nextActionDate === "string") app.nextActionDue = cs.payload.nextActionDate;
+      const d=followupDetailsSchema.safeParse(cs.payload); if(d.success){const e=d.data; if(e.interviews){const m=new Map(((app.interviews as any[])??[]).map((v:any)=>[v.id,v])); for(const r of e.interviews)m.set(r.id,{...m.get(r.id),...r}); app.interviews=[...m.values()];} if(e.offer)app.offer={...(app.offer as object),...e.offer}; if(e.rejectionReason!==undefined)app.rejectionReason=e.rejectionReason; if(e.communications)app.communications=[...((app.communications as any[])??[]),...e.communications];}
     }
     writeFileSync(appsPath, canonicalJson({ ...appsData, version: appsData.version + 1, updatedAt: stamp }), "utf-8");
 
