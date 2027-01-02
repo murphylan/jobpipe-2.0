@@ -86,7 +86,7 @@ it("generated shell commands execute with literal paths, including quotes and co
   const base = fixture(), root = path.join(base, "project'$(touch SHOULD_NOT_EXIST)"), binary = path.join(base, "muse'bin");
   mkdirSync(path.join(root, "scripts"), { recursive: true });
   const recorder = `#!/usr/bin/env node\nrequire('node:fs').appendFileSync(process.env.JOBPIPE_TEST_LOG, JSON.stringify(process.argv.slice(2))+'\\n');\n`;
-  writeFileSync(binary, recorder, { mode: 0o700 });
+  writeFileSync(binary, process.platform === "win32" ? `#!/bin/sh\nexec node -e "require('node:fs').appendFileSync(process.env.JOBPIPE_TEST_LOG, JSON.stringify(process.argv.slice(1))+'\\n')" -- "$@"\n` : recorder, { mode: 0o700 });
   writeFileSync(path.join(root, "scripts/muse-start.ts"), recorder.replace("#!/usr/bin/env node\n", ""));
   const log = path.join(base, "args.log"), taskFile = path.join(base, "task `touch SHOULD_NOT_EXIST`.md");
   const posix = (value: string) => process.platform === "win32" ? "/" + value.replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_m, d) => d.toLowerCase()) : value;
