@@ -86,7 +86,7 @@ const DAILY_AFFECTING_EVENTS = new Set([
   "APPLICATION_SUBMITTED",
 ]);
 
-function writeRun(baseDir: string, taskId: string, event: string, status: string, summary: string): void {
+function writeRun(baseDir: string, taskId: string, event: string, status: string, summary: string, payload?: Record<string, unknown>): void {
   const dir = path.join(dataDir(baseDir), "runs");
   const full = path.join(dir, `${taskId}.json`);
   if (status !== "committed" || !existsSync(full)) {
@@ -96,7 +96,7 @@ function writeRun(baseDir: string, taskId: string, event: string, status: string
     if (DAILY_AFFECTING_EVENTS.has(event)) {
       recalculateDaily(baseDir);
     }
-    writeState(baseDir, taskId, { paths: [...gitFilesForEvent(event, taskId), "daily.json"] });
+    writeState(baseDir, taskId, { paths: [...gitFilesForEvent(event, taskId, payload), "daily.json"] });
     finishJournal(baseDir, taskId);
   }
 }
@@ -219,7 +219,7 @@ function applyApprovedEvent(baseDir: string, taskId: string, event: string, pars
         : applySkillRevised(baseDir, parsed as GenericChangeSet);
   if (!applied.ok) return reject(baseDir, taskId, event, applied.errors, inboxFile);
   writeReceipt(baseDir, { taskId, event, status: "committed", createdAt: new Date().toISOString(), summary: applied.summary });
-  writeRun(baseDir, taskId, event, "committed", applied.summary);
+  writeRun(baseDir, taskId, event, "committed", applied.summary, (parsed as GenericChangeSet).payload);
   moveFile(inboxFile, path.join(dataDir(baseDir), "processed"));
   markGit(baseDir, taskId, event, (parsed as GenericChangeSet).payload);
   return { taskId, outcome: "committed", summary: applied.summary };
