@@ -74,7 +74,7 @@ export default function Dashboard({
   }, []);
 
   const { ledger, today } = snap;
-  const prepSteps=[{label:"1. 连接 AI 助手",state:"在设置中接入",hint:"打开设置完成接入；历史确认不代表当前在线",cmd:""},{label:"2. 个人资料与简历",state:snap.profile&&snap.resumeVersions.versions.length>0?"已准备":"待准备",hint:"复制指令发给 AI 助手",cmd:"帮我完善个人资料并导入检查简历"},{label:"3. 求职目标",state:goalCount===null?"状态未知":goalCount>0?"已准备":"待准备",hint:"复制指令发给 AI 助手",cmd:"帮我设定求职目标"},{label:"4. 开始寻找工作（专用邮箱推荐）",state:mailAccount===undefined?"状态未知":mailAccount?"邮箱已配置":"邮箱未配置（推荐）",hint:"复制指令开始寻找",cmd:"开始寻找适合我的工作"}];
+  
   const prepDone=!!snap.profile && (goalCount??0)>0 && snap.resumeVersions.versions.length>0;
   const st = todayStats(ledger, today);
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
