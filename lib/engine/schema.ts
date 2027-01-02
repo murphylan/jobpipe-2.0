@@ -32,6 +32,20 @@ export const jobSchema = z.looseObject({
   jdMissing: z.string().optional(),
   jdKind: z.enum(["full", "summary"]).optional(),
   jdSha256: z.string().optional(),
+  employmentType: z.string().optional(),
+  skillsRequired: z.array(z.string()).optional(),
+  experienceRequired: z.string().optional(),
+  postedAt: z.string().optional(),
+  deadlineAt: z.string().optional(),
+  salary: z.looseObject({ amount: z.number().optional(), min: z.number().optional(), max: z.number().optional(), currency: z.string().optional(), period: z.string().optional() }).nullable().optional(),
+  alternateUrls: z.array(z.string()).optional(),
+  goalId: z.string().optional(),
+  matchScore: z.number().min(0).max(100).nullable().optional(),
+  mustHaveJudgment: z.enum(["met","unmet","unknown"]).optional(),
+  skillGaps: z.array(z.string()).optional(),
+  unknowns: z.array(z.string()).optional(),
+  validity: z.enum(["valid","invalid","unknown"]).optional(),
+  validityCheckedAt: z.string().optional(),
 });
 
 export const jobsFileSchema = z

@@ -51,6 +51,13 @@ describe("engine stage 3 events, second batch (temp dirs only)", () => {
     expect(daily.days[TODAY].screening).toBe(0);
   });
 
+  it("SCREENED records match result fields (0011)", () => {
+    const base = fixture();
+    const cs: GenericChangeSet = { taskId: "scr-011", event: "SCREENED", createdAt: "2026-10-31T10:00:00Z", payload: { jobId: "new-job", conclusion: "pending", goalId: "goal-1", matchScore: 85, mustHaveJudgment: "unknown", unknowns: ["薪资"], employmentType: "全职", validity: "unknown" } };
+    expect(applyScreened(base, cs).ok).toBe(true);
+    const j = JSON.parse(readFileSync(path.join(base, "data", "jobs.json"), "utf-8")).jobs[0];
+    expect(j.matchScore).toBe(85); expect(j.goalId).toBe("goal-1"); expect(j.unknowns).toEqual(["薪资"]);
+  });
   it("SCREENED on an approved job is rejected and writes nothing", () => {
     const base = fixture();
     const cs: GenericChangeSet = { taskId: "scr-002", event: "SCREENED", createdAt: "2026-10-31T10:00:00Z", payload: { jobId: "approved-job", conclusion: "drop" } };
