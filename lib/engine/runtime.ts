@@ -129,7 +129,9 @@ export async function startRuntime(base: string, opts: StartOptions = {}): Promi
     if (stopping) return stopping;
     cancelled = true;
     stopping = (async () => {
+      let lostError: Error | null = null;
       if (ownsLock()) { try { record.phase = "stopping"; writeRecord(base, record); } catch { /* record write must not block cleanup */ } }
+      else { try { daemon.stop(); } catch (e) { lostError = e instanceof Error ? e : new Error(String(e)); } }
       if (web && web.exitCode === null && web.signalCode === null) {
         const child = web;
         const budget = opts.stopTimeoutMs ?? 8000;
@@ -148,6 +150,7 @@ export async function startRuntime(base: string, opts: StartOptions = {}): Promi
         if (readRuntimeRecord(base)?.instanceId === instanceId) rmSync(recordPath(base), { force: true });
         rmSync(stopPath(base, instanceId), { force: true });
       }
+      if (lostError) throw lostError;
       daemon.stop();
       resolveStopped();
     })().catch(error => {

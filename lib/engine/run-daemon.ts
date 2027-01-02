@@ -7,6 +7,7 @@ import { readState, writeState } from "./state.ts";
 export function runDaemonLoop(baseDir: string, opts: { pollMs?: number; heartbeatMs?: number; handleSignals?: boolean } = {}): { stop: () => void } {
   if (!acquireLock(baseDir)) throw new Error("engine already running: data/.engine.lock is held");
   let stopped = false;
+  let failure: Error | null = null;
   let error: string | undefined;
   let pollTimer: ReturnType<typeof setInterval> | undefined;
   let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
@@ -16,6 +17,7 @@ export function runDaemonLoop(baseDir: string, opts: { pollMs?: number; heartbea
     releaseLock(baseDir);
   };
   const stop = () => {
+    if (failure) throw failure;
     if (stopped) return;
     stopped = true;
     if (!ownsHeldLock(baseDir)) {
@@ -25,8 +27,18 @@ export function runDaemonLoop(baseDir: string, opts: { pollMs?: number; heartbea
     try { writeHeartbeat(baseDir, "idle"); } finally { cleanup(); }
   };
   const onSignal = () => { try { stop(); } catch { /* lifecycle already cleaned */ } };
-  const pulse = () => writeHeartbeat(baseDir, error ? "error" : "running", error);
+  const loseOwnership = (): boolean => {
+    if (ownsHeldLock(baseDir)) return false;
+    if (!stopped) {
+      stopped = true;
+      failure = new Error("engine lock ownership lost; refusing to write idle heartbeat or release another instance lock");
+      cleanup();
+    }
+    return true;
+  };
+  const pulse = () => { if (!loseOwnership()) writeHeartbeat(baseDir, error ? "error" : "running", error); };
   const poll = () => {
+    if (loseOwnership()) return;
     try { processInboxOnce(baseDir, { continuous: true }); error = readHeartbeatStatus(baseDir).error; }
     catch (e) { error = e instanceof Error ? e.message : String(e); }
     pulse();

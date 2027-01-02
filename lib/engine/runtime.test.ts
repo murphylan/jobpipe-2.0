@@ -231,7 +231,9 @@ it("finalizes lifecycle after idle heartbeat failure and never touches the next 
 
 
 it("never overwrites a new owner when the old instance lost its lock", async () => {
-  const base = workspace(); const old = await start(base);
+  const base = workspace();
+  const stubborn = ["-e", "process.on('SIGTERM',()=>{});" + FAKE_WEB[1]];
+  const old = await startRuntime(base, { port: nextPort(), webArgs: stubborn, stopTimeoutMs: 3500 });
   const lockFile = path.join(base, "data/.engine.lock");
   const recordFile = path.join(base, "data/engine/runtime.json");
   const hbFile = path.join(base, "data/engine/heartbeat.json");
@@ -240,8 +242,14 @@ it("never overwrites a new owner when the old instance lost its lock", async () 
   const newRecord = JSON.stringify({ ...record, lockToken: "new-owner-token" }, null, 2) + "\n";
   const newHb = JSON.stringify({ updatedAt: new Date().toISOString(), status: "running", pid: process.pid }, null, 2) + "\n";
   writeFileSync(lockFile, newLock); writeFileSync(recordFile, newRecord); writeFileSync(hbFile, newHb);
-  await expect(old.stop()).rejects.toThrow(/ownership lost/);
-  await expect(old.stopped).rejects.toThrow(/ownership lost/);
+  const inboxFile = path.join(base, "data/inbox/lost-lock-probe.json");
+  writeFileSync(inboxFile, JSON.stringify({ fictional: true }));
+  await new Promise(r => setTimeout(r, 2600));
+  expect(readFileSync(hbFile, "utf8")).toBe(newHb);
+  expect(readFileSync(inboxFile, "utf8")).toContain("fictional");
+  await expect(old.stop()).rejects.toThrow(/ownership lost|did not exit/);
+  await expect(old.stopped).rejects.toThrow(/ownership lost|did not exit/);
+  if (record.webPid) { try { process.kill(record.webPid, "SIGKILL"); } catch { /* already exited */ } }
   expect(readFileSync(lockFile, "utf8")).toBe(newLock);
   expect(readFileSync(recordFile, "utf8")).toBe(newRecord);
   expect(readFileSync(hbFile, "utf8")).toBe(newHb);
