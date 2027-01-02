@@ -6,7 +6,7 @@ Discovery（找）→ Screening（筛）→ Tailoring（定制简历）→ Your 
 
 ## 审批门（在聊天里）
 
-每家投递前用户一次过批准：岗位、事实（A/B/C 三档）、薪资答案、强制选择题。Muse 不代批。
+单次批准或有效批量/条件授权；有效范围内不重复逐岗确认，未知关键事实与重大承诺仍需本人决定。
 
 ## 表单计划（执行协议阶段 B，2026-11-08）
 
@@ -28,7 +28,7 @@ Apply 执行端在填写任何字段之前，先打开表单页观察全部字�
 
 ## Q5：版本确认
 
-每次投递执行时聊天里问；默认推荐 `resume-versions.json` 中 `selected[jobId]`；用户确认或更换。
+有效授权内优先已注册、合适版本及 selected 推荐，不逐份询问；无法核实的关键事实才询问。
 
 ## 确认口径
 
@@ -36,7 +36,7 @@ Apply 执行端在填写任何字段之前，先打开表单页观察全部字�
 
 ## 投递后（2026-11-05 改为事件制）
 
-1. 发 `APPLICATION_SUBMITTED` 事件到 `data/inbox/`（见 [inbox-contract.md](inbox-contract.md)），带雇主确认证据 + 用户批准证据
+1. 发 `APPLICATION_SUBMITTED` 事件到 `data/inbox/`（见 [inbox-contract.md](inbox-contract.md)），带雇主确认 + 单次用户批准或已核验授权的 confirmed Attempt
 2. PDF 已由 Engine 在 Tailoring 阶段从 inbox 提升；只读 resume-versions.json 中实际注册的 file 路径，不假定文件名等于版本名
 3. 引擎处理后自动：jobs.json 状态 → applied、applications.json 新建、ledger 追加新行、changelog 记一条、daily 更新
 4. 查 `data/receipts/<taskId>.json` 确认 `status: "committed"` 或 `verified`，再发带同岗位 jobId 的 AGENT_ACTIVITY done 事件（refs 引用业务回执；Engine 还核验 application 与 confirmed ledger）
