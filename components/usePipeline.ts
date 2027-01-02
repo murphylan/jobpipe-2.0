@@ -29,7 +29,7 @@ export function usePipeline(initial: FullSnapshot) {
           }
         }
       } catch { if (!signal.aborted) setOffline(true); }
-    }, 2000);
+    }, 10000);
     return () => { poller.stop(); clearTimeout(noteTimer); };
   }, []);
   return { snap, synced, offline, note };

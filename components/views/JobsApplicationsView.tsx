@@ -51,7 +51,7 @@ const BYS: [By, string][] = [
   ["role_family", "Role family"],
 ];
 
-export default function JobsApplicationsView({ jobs, apps, ledger, daily, targets, today, onJobClick }: {
+export default function JobsApplicationsView({ jobs, apps, ledger, daily, targets, today, onJobClick, mode = "all", focusId, jobsSource, applicationsSource }: {
   jobs: Job[];
   apps: Application[];
   ledger: Row[];
@@ -59,6 +59,10 @@ export default function JobsApplicationsView({ jobs, apps, ledger, daily, target
   targets: DailyTargetsFile;
   today: string;
   onJobClick?: (jobId: string) => void;
+  mode?: "jobs" | "applications" | "all";
+  focusId?: string | null;
+  jobsSource?: string;
+  applicationsSource?: string;
 }) {
   const [kw, setKw] = useState("");
   const [jobStatus, setJobStatus] = useState<JobStatus | "all">("all");
@@ -72,16 +76,17 @@ export default function JobsApplicationsView({ jobs, apps, ledger, daily, target
   const openedLink = useRef(false);
   useEffect(() => {
     if (openedLink.current) return;
-    const id = new URLSearchParams(window.location.search).get("jobId");
+    const id = focusId ?? new URLSearchParams(window.location.search).get("jobId");
     const job = jobs.find((job) => job.id === id);
     if (job) { openedLink.current = true; setDrawerJob(job); }
-  }, [jobs]);
+  }, [jobs, focusId]);
 
   const appByJobId = useMemo(() => new Map(apps.map((a) => [a.jobId, a])), [apps]);
   const channels = useMemo(() => ["all", ...Array.from(new Set(jobs.map((j) => j.channel).filter(Boolean))).sort()], [jobs]);
 
   const list = useMemo(() => {
     let base = searchJobs(filterJobs(jobs, jobStatus), kw);
+    if (mode === "applications") base = base.filter(j => appByJobId.has(j.id));
     if (channel !== "all") base = base.filter((j) => j.channel === channel);
     if (interaction !== "all") {
       base = base.filter((j) => {
@@ -98,7 +103,7 @@ export default function JobsApplicationsView({ jobs, apps, ledger, daily, target
       });
     }
     return [...base].sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
-  }, [jobs, jobStatus, kw, channel, interaction, appByJobId]);
+  }, [jobs, jobStatus, kw, channel, interaction, appByJobId, mode]);
 
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -138,9 +143,11 @@ export default function JobsApplicationsView({ jobs, apps, ledger, daily, target
     <div className="content">
       <div className="head">
         <div className="hicon"><Briefcase size={24} strokeWidth={1.6} /></div>
-        <div><div className="t"><h1>Jobs & Applications</h1></div><p>All-in-one: jobs, applications & history · Click a row for details</p></div>
+        <div><div className="t"><h1>{mode === "jobs" ? "岗位" : mode === "applications" ? "申请" : "Jobs & Applications"}</h1></div></div>
       </div>
-      <div style={{ display: "flex", gap: 20, marginBottom: 12, alignItems: "stretch" }}>
+      {(jobsSource === "corrupt" || jobsSource === "missing" || jobsSource === "sample") && <p role="alert">岗位数据{jobsSource === "corrupt" ? "损坏" : jobsSource === "missing" ? "缺失" : "为样例，非真实数据"}</p>}
+      {(applicationsSource === "corrupt" || applicationsSource === "missing") && <p role="alert">申请数据{applicationsSource === "corrupt" ? "损坏" : "缺失"}，统计可能不完整。</p>}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 12, alignItems: "stretch" }}>
           {[
             { label: "投递", value: funnel.total, color: "#2563eb", bg: "#dbeafe" },
             { label: "有回复", value: funnel.replied, color: "#16a34a", bg: "#dcfce7", pct: pct(funnel.replied, funnel.total) },
@@ -149,7 +156,7 @@ export default function JobsApplicationsView({ jobs, apps, ledger, daily, target
           ].map((f, i) => {
             const w = funnel.total > 0 ? Math.max(6, Math.round((f.value / funnel.total) * 100)) : 6;
             return (
-              <div key={f.label} style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6, background: "#fff", border: "1px solid #dbe7f3", borderRadius: 12, padding: "14px 16px" }}>
+              <div key={f.label} style={{ flex: "1 1 130px", display: "flex", flexDirection: "column", gap: 6, background: "#fff", border: "1px solid #dbe7f3", borderRadius: 12, padding: "14px 16px" }}>
                 <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
                   <span style={{ fontSize: 12, color: "#64748b", display: "flex", alignItems: "center", gap: 6 }}>
                     <span style={{ width: 8, height: 8, borderRadius: "50%", background: f.color, display: "inline-block" }} />
@@ -220,7 +227,7 @@ export default function JobsApplicationsView({ jobs, apps, ledger, daily, target
             {JOB_STATUS_FILTERS.map((s) => <option key={s} value={s}>{JOB_STATUS_LABELS[s]}</option>)}
           </select>
           <select value={interaction} onChange={(e) => { setInteraction(e.target.value as InteractionFilter); setPage(1); }} style={{ padding: "9px 32px 9px 12px", border: "1px solid #e2e8f0", borderRadius: 8, fontSize: 13, background: "#fff", appearance: "none", backgroundImage: "url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2394a3b8%22 stroke-width=%222.5%22><path d=%22m6 9 6 6 6-6%22/></svg>')", backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center", cursor: "pointer" }}>
-            {INTERACTION_FILTERS.map(([v, l]) => <option key={v} value={v}>交互：{l}</option>)}
+            {INTERACTION_FILTERS.filter(([v]) => mode !== "applications" || v !== "none").map(([v, l]) => <option key={v} value={v}>交互：{l}</option>)}
           </select>
           <span style={{ fontSize: 12, fontWeight: 600, color: "#475569", background: "#f1f5f9", padding: "5px 12px", borderRadius: 999 }}>{list.length} 条</span>
       </div>

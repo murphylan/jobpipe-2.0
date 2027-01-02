@@ -48,6 +48,14 @@ it("serves fictional business data from the production Web build over localhost 
       await new Promise(resolve => setTimeout(resolve, 500));
     }
     expect(body, output.slice(-500)).toContain("Web虚构公司");
+    for (const [route, heading] of [["/jobs","岗位"],["/applications","申请"],["/profile","个人资料"],["/jobs-applications","Jobs & Applications"]] as const) {
+      const response = await fetch(`http://127.0.0.1:${port}${route}`);
+      expect(response.status, route).toBe(200);
+      expect(response.redirected, route).toBe(false);
+      const html = await response.text();
+      expect(html, route).toContain(`<h1>${heading.replace("&", "&amp;")}</h1>`);
+      expect(html, route).toContain('aria-label="主要导航"');
+    }
   } finally {
     child.kill();
     await new Promise(resolve => child.once("exit", resolve));
