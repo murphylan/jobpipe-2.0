@@ -37,10 +37,12 @@ function pidAlive(pid: number): boolean {
 type RecordRead = { kind: "missing" } | { kind: "invalid"; detail: string } | { kind: "ok"; record: RuntimeRecord };
 function readRecord(base: string): RecordRead {
   let raw: string;
-  try { raw = readFileSync(recordPath(base), "utf8"); } catch { return { kind: "missing" }; }
+  try { raw = readFileSync(recordPath(base), "utf8"); } catch (e) {
+    return (e as { code?: string }).code === "ENOENT" ? { kind: "missing" } : { kind: "invalid", detail: "runtime record unreadable" };
+  }
   try {
     const r = JSON.parse(raw);
-    if (!UUID_RE.test(r?.instanceId ?? "")) return { kind: "invalid", detail: "instance id is not a UUID" };
+    if (typeof r?.instanceId !== "string" || !UUID_RE.test(r.instanceId)) return { kind: "invalid", detail: "instance id is not a UUID" };
     if (!Number.isInteger(r?.pid) || r.pid <= 0) return { kind: "invalid", detail: "pid is not a positive integer" };
     if (typeof r?.lockToken !== "string" || !r.lockToken) return { kind: "invalid", detail: "lock token missing" };
     if (!(r.webPid === null || (Number.isInteger(r.webPid) && r.webPid > 0))) return { kind: "invalid", detail: "web pid invalid" };
@@ -53,12 +55,21 @@ export function readRuntimeRecord(base: string): RuntimeRecord | null {
   const read = readRecord(base);
   return read.kind === "ok" ? read.record : null;
 }
-function readLock(base: string): { pid: number; token: string } | null {
+type LockRead = { kind: "missing" } | { kind: "invalid" } | { kind: "ok"; pid: number; token: string };
+function readLockState(base: string): LockRead {
+  let raw: string;
+  try { raw = readFileSync(lockPath(base), "utf8"); } catch (e) {
+    return (e as { code?: string }).code === "ENOENT" ? { kind: "missing" } : { kind: "invalid" };
+  }
   try {
-    const lock = JSON.parse(readFileSync(lockPath(base), "utf8"));
-    if (!Number.isInteger(lock?.pid) || lock.pid <= 0 || typeof lock?.token !== "string" || !lock.token) return null;
-    return lock;
-  } catch { return null; }
+    const lock = JSON.parse(raw);
+    if (!Number.isInteger(lock?.pid) || lock.pid <= 0 || typeof lock?.token !== "string" || !lock.token) return { kind: "invalid" };
+    return { kind: "ok", pid: lock.pid, token: lock.token };
+  } catch { return { kind: "invalid" }; }
+}
+function readLock(base: string): { pid: number; token: string } | null {
+  const read = readLockState(base);
+  return read.kind === "ok" ? read : null;
 }
 function writeRecord(base: string, record: RuntimeRecord): void {
   mkdirSync(path.dirname(recordPath(base)), { recursive: true });
@@ -79,7 +90,7 @@ export async function probeWeb(port: number, instanceId: string | null): Promise
 }
 
 export type StartOptions = { port?: number; webArgs?: string[]; probeTimeoutMs?: number; stopTimeoutMs?: number };
-export type RuntimeHandle = { instanceId: string; port: number; url: string; webPid: number | null; stopped: Promise<void>; stop: () => Promise<void> };
+export type RuntimeHandle = { instanceId: string; port: number; url: string; webPid: number | null; stopped: Promise<void>; stop: () => Promise<void>; ready: boolean };
 
 export async function startRuntime(base: string, opts: StartOptions = {}): Promise<RuntimeHandle> {
   if (!existsSync(path.join(base, "data/jobs.json"))) throw new Error("workspace is not initialized; run: npm run engine -- init");
@@ -116,11 +127,13 @@ export async function startRuntime(base: string, opts: StartOptions = {}): Promi
         const child = web;
         const budget = opts.stopTimeoutMs ?? 8000;
         await new Promise<void>((resolve, reject) => {
-          const killTimer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* already gone */ } }, Math.min(5000, budget));
+          const killTimer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* deadline will report */ } }, 5000);
+          const onExit = () => { cleanup(); resolve(); };
           const deadline = setTimeout(() => { cleanup(); reject(new Error("web process did not exit within the stop deadline")); }, budget);
-          const cleanup = () => { clearTimeout(killTimer); clearTimeout(deadline); };
-          child.once("exit", () => { cleanup(); resolve(); });
-          try { child.kill("SIGTERM"); } catch { cleanup(); resolve(); }
+          const cleanup = () => { clearTimeout(killTimer); clearTimeout(deadline); child.off("exit", onExit); };
+          child.once("exit", onExit);
+          if (child.pid === undefined) { cleanup(); resolve(); return; }
+          try { child.kill("SIGTERM"); } catch { /* exit/deadline decides; never assume stopped */ }
         });
       }
       // Clean own record/request while still holding the engine lock.
@@ -130,15 +143,26 @@ export async function startRuntime(base: string, opts: StartOptions = {}): Promi
       resolveStopped();
     })().catch(error => {
       stopping = null;
-      try { record.phase = "degraded"; writeRecord(base, record); } catch { /* keep original error */ }
+      try {
+        const currentLock = readLock(base);
+        if (currentLock?.pid === process.pid && currentLock.token === record.lockToken && readRuntimeRecord(base)?.instanceId === instanceId) {
+          record.phase = "degraded"; writeRecord(base, record);
+        }
+      } catch { /* keep original error */ }
       throw error;
     });
     return stopping;
   };
+  let handledRequest = "";
   const poll = setInterval(() => {
     try {
-      const req = JSON.parse(readFileSync(stopPath(base, instanceId), "utf8"));
-      if (req?.instanceId === instanceId && req?.pid === process.pid && req?.lockToken === record.lockToken) void stop().catch(() => {});
+      const raw = readFileSync(stopPath(base, instanceId), "utf8");
+      if (raw === handledRequest) return;
+      const req = JSON.parse(raw);
+      if (req?.instanceId === instanceId && req?.pid === process.pid && req?.lockToken === record.lockToken) {
+        handledRequest = raw;
+        void stop().catch(() => {});
+      }
     } catch { /* no valid stop request */ }
   }, 500);
   const onSignal = () => { void stop().catch(() => {}); };
@@ -168,11 +192,11 @@ export async function startRuntime(base: string, opts: StartOptions = {}): Promi
   } catch (error) {
     await stop().catch(() => {});
     if (cancelled && (error as Error).message === "start cancelled") {
-      return { instanceId, port, url: `http://127.0.0.1:${port}`, webPid: record.webPid, stopped, stop };
+      return { instanceId, port, url: `http://127.0.0.1:${port}`, webPid: record.webPid, stopped, stop, ready: false };
     }
     throw error;
   }
-  return { instanceId, port, url: `http://127.0.0.1:${port}`, webPid: record.webPid, stopped, stop };
+  return { instanceId, port, url: `http://127.0.0.1:${port}`, webPid: record.webPid, stopped, stop, ready: true };
 }
 
 export async function runtimeStatus(base: string): Promise<RuntimeStatus> {
@@ -183,8 +207,13 @@ export async function runtimeStatus(base: string): Promise<RuntimeStatus> {
   const port = record?.port ?? webPort();
   const baseStatus = { instanceId: record?.instanceId ?? null, pid: record?.pid ?? null, webPid: record?.webPid ?? null, port, url: `http://127.0.0.1:${port}`, heartbeat: heartbeat.status };
   if (read.kind === "invalid") return { ...baseStatus, state: "Degraded", detail: `runtime record damaged: ${read.detail}` };
+  if (readLockState(base).kind === "invalid") return { ...baseStatus, state: "Degraded", detail: "engine lock damaged or unreadable" };
   const engineAlive = lock !== null && pidAlive(lock.pid);
-  if (!record && !engineAlive) return { ...baseStatus, state: "Stopped", detail: "no running instance" };
+  if (!record && !engineAlive) {
+    if (!(await portFree(port))) return { ...baseStatus, state: "Degraded", detail: `port ${port} occupied by an unmanaged process; identity unconfirmed` };
+    if (heartbeat.rawStatus === "error" || heartbeat.status === "online") return { ...baseStatus, state: "Degraded", detail: "heartbeat evidence remains without a trusted runtime record" };
+    return { ...baseStatus, state: "Stopped", detail: "no running instance" };
+  }
   if (!record || !lock || !engineAlive || lock.pid !== record.pid || lock.token !== record.lockToken)
     return { ...baseStatus, state: "Degraded", detail: "runtime record and engine lock identity do not agree" };
   if (record.phase === "starting") return { ...baseStatus, state: "Starting", detail: "instance is starting" };
@@ -198,6 +227,7 @@ export async function runtimeStatus(base: string): Promise<RuntimeStatus> {
 export async function stopRuntime(base: string, timeoutMs = 20000): Promise<RuntimeStatus> {
   const read = readRecord(base);
   if (read.kind === "invalid") throw new Error(`runtime record damaged (${read.detail}); stop state cannot be confirmed`);
+  if (readLockState(base).kind === "invalid") throw new Error("engine lock damaged or unreadable; refusing to stop");
   const lock = readLock(base);
   if (read.kind === "missing" && (lock === null || !pidAlive(lock.pid))) return runtimeStatus(base);
   if (read.kind !== "ok" || !lock || lock.pid !== read.record.pid || lock.token !== read.record.lockToken || !pidAlive(read.record.pid))
@@ -206,17 +236,13 @@ export async function stopRuntime(base: string, timeoutMs = 20000): Promise<Runt
   const file = stopPath(base, record.instanceId);
   mkdirSync(path.dirname(file), { recursive: true });
   const payload = JSON.stringify({ instanceId: record.instanceId, pid: record.pid, lockToken: record.lockToken, requestedAt: new Date().toISOString() }) + "\n";
-  if (!atomicCreateFileSync(file, payload)) {
-    let valid = false;
-    try { const req = JSON.parse(readFileSync(file, "utf8")); valid = req?.instanceId === record.instanceId && req?.pid === record.pid && req?.lockToken === record.lockToken; } catch { valid = false; }
-    if (!valid) { rmSync(file, { force: true }); atomicCreateFileSync(file, payload); }
-  }
+  if (!atomicCreateFileSync(file, payload)) { rmSync(file, { force: true }); atomicCreateFileSync(file, payload); }
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const webGone = record.webPid === null || !pidAlive(record.webPid);
     const lockGone = !existsSync(lockPath(base));
     const heartbeat = readHeartbeatStatus(base);
-    const idle = heartbeat.status === "offline" && heartbeat.pid === record.pid;
+    const idle = heartbeat.rawStatus === "idle" && heartbeat.pid === record.pid;
     if (webGone && lockGone && idle) return runtimeStatus(base);
     if (Date.now() > deadline) throw new Error(`stop timed out (webGone=${webGone} lockReleased=${lockGone} heartbeatIdle=${idle}); not force-killed`);
     await sleep(250);

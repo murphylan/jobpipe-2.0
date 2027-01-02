@@ -3,7 +3,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+vi.mock("./storage", async importOriginal => {
+  const actual = await importOriginal<typeof import("./storage")>();
+  return { ...actual, atomicWriteFileSync: (file: string, data: string) => {
+    if ((globalThis as any).__failRuntimeWrite && file.endsWith("runtime.json")) throw new Error("injected runtime write failure");
+    return actual.atomicWriteFileSync(file, data);
+  } };
+});
 import { initializeWorkspace } from "./initialize";
 import { readHeartbeatStatus } from "./heartbeat";
 import { runtimeStatus, startRuntime, stopRuntime, type RuntimeHandle } from "./runtime";
@@ -165,7 +172,37 @@ it("cancels safely during Starting and recovers from record write failure", asyn
   expect(stoppedStatus.state).toBe("Stopped");
   expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(false);
   const base2 = workspace();
-  mkdirSync(path.join(base2, "data/engine/runtime.json"), { recursive: true });
-  await expect(startRuntime(base2, { port: nextPort(), webArgs: FAKE_WEB })).rejects.toThrow();
+  (globalThis as any).__failRuntimeWrite = true;
+  try {
+    await expect(startRuntime(base2, { port: nextPort(), webArgs: FAKE_WEB })).rejects.toThrow(/injected runtime write failure/);
+  } finally { (globalThis as any).__failRuntimeWrite = false; }
   expect(existsSync(path.join(base2, "data/.engine.lock"))).toBe(false);
+}, 30000);
+
+
+it("does not treat error heartbeat or damaged lock as stopped", async () => {
+  const base = workspace(); const h = await start(base);
+  await stopRuntime(base); await h.stopped;
+  const hbFile = path.join(base, "data/engine/heartbeat.json");
+  const hb = JSON.parse(readFileSync(hbFile, "utf8"));
+  writeFileSync(hbFile, JSON.stringify({ ...hb, status: "error", error: "boom", updatedAt: new Date().toISOString() }));
+  expect((await runtimeStatus(base)).state).toBe("Degraded");
+  expect((await stopRuntime(base)).state).toBe("Degraded");
+  writeFileSync(path.join(base, "data/.engine.lock"), "{damaged");
+  expect((await runtimeStatus(base)).state).toBe("Degraded");
+  await expect(stopRuntime(base, 1000)).rejects.toThrow(/lock damaged/);
+}, 30000);
+
+it("keeps lock when web stop times out and allows explicit retry", async () => {
+  const base = workspace(); const port = nextPort();
+  const stubborn = ["-e", "process.on('SIGTERM',()=>{});require('node:http').createServer((q,r)=>{r.writeHead(200,{'x-jobpipe-instance':process.env.JOBPIPE_INSTANCE_ID||''});r.end('{}')}).listen(Number(process.env.JOBPIPE_WEB_PORT),'127.0.0.1')"];
+  const h = await startRuntime(base, { port, webArgs: stubborn, probeTimeoutMs: 10000, stopTimeoutMs: 600 });
+  handles.push(h);
+  await expect(h.stop()).rejects.toThrow(/did not exit/);
+  expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(true);
+  expect((await runtimeStatus(base)).state).toBe("Degraded");
+  process.kill(h.webPid!, "SIGKILL");
+  await new Promise(r => setTimeout(r, 500));
+  await h.stop(); await h.stopped;
+  expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(false);
 }, 30000);

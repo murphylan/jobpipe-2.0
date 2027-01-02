@@ -7,7 +7,7 @@ const base = dataRoot();
 try {
   if (command === "start") {
     const handle = await startRuntime(base);
-    console.log(`JobPipe running at ${handle.url} (instance ${handle.instanceId}). Ctrl+C or 'npm run jobpipe -- stop' stops it.`);
+    console.log(handle.ready ? `JobPipe running at ${handle.url} (instance ${handle.instanceId}). Ctrl+C or 'npm run jobpipe -- stop' stops it.` : "JobPipe start cancelled before ready.");
     await handle.stopped;
     console.log("JobPipe stopped.");
   } else if (command === "stop") {
