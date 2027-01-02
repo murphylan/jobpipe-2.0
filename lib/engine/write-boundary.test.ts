@@ -150,7 +150,7 @@ it("force mode detects newly monitored knowledge files and cannot overwrite prio
 });
 it("every implemented registry event exposes its write set, including inline YAML arrays", async () => {
   const { loadRegistry } = await import("./expand");
-  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+  const { fileURLToPath } = await import("node:url"); const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
   const events = loadRegistry(root)!.events!;
   for (const item of events.filter(e => e.handler !== null)) expect(item.writes.length, item.name).toBeGreaterThan(0);
   expect(events.find(e => e.name === "FOLLOWUP_RECEIVED")!.writes).toContain("data/mirror/ledger.csv");

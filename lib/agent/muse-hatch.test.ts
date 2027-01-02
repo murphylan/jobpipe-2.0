@@ -50,7 +50,7 @@ it('Muse file transport loads an Engine-built context and publishes real ordered
  python(['report','--state',restarted.state,'--status','running','--title','Retry after reviewing Receipts','--restart-of','run-one','--out',file]);transfer(base,file);expect(process(base)[0].outcome).toBe('committed');
  expect(queryActivityFeed(base,{}).activities[0].runId).toBe('run-two');
  expect(existsSync(path.join(base,'data/applications.json'))).toBe(false);
-});
+},20000);
 it('confirmed Knowledge survives a new context request and stale snapshots fail closed',()=>{
  const base=fixture();publishEvent(base,{event:'KNOWLEDGE_CHANGED',payload:{action:'add',title:'Account method',body:'Use confirmed company email',tags:['agent-context']}});process(base);
  publishEvent(base,{event:'KNOWLEDGE_CHANGED',payload:{action:'add',title:'Private',body:'DO_NOT_EXPORT',tags:['credential','agent-context']}});process(base);

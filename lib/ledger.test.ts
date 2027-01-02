@@ -39,7 +39,7 @@ describe("ledger", () => {
     const rows = parseLedger(SAMPLE);
     for (const by of ["score_band", "channel", "resume_version", "role_family"] as const) {
       const out = spawnSync("python3", ["scripts/funnel.py", fixtureFile, "--by", by], { encoding: "utf-8" }).stdout;
-      const expected = out.trim().split("\n").slice(1).map((l) => { const m = l.match(/^(.+?)\s+(\d+)\s+(\d+)\s+\d+%\s+(\d+)\s+(\d+)$/)!; return [m[1], +m[2], +m[3], +m[4], +m[5]]; });
+      const expected = out.trim().split(/\r?\n/).slice(1).map((l) => { const m = l.match(/^(.+?)\s+(\d+)\s+(\d+)\s+\d+%\s+(\d+)\s+(\d+)$/)!; return [m[1], +m[2], +m[3], +m[4], +m[5]]; });
       const f = funnelBy(rows, by);
       expect([...f.groups.map((g) => [g.key, g.apps, g.replies, g.interviews, g.ghosted]), ["TOTAL", f.total.apps, f.total.replies, f.total.interviews, f.total.ghosted]]).toEqual(expected);
     }
