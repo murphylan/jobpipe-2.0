@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,3 +70,31 @@ it("unified start/stop/status runs real web and engine", async () => {
   }
   expect((await runtimeStatus(base)).state).toBe("Stopped");
 }, 60000);
+
+
+it("command-level start/status/stop across independent processes", async () => {
+  const base = workspace(); initializeWorkspace(base);
+  const port = 18787 + Math.floor(Math.random() * 500);
+  const env = { ...process.env, PIPELINE_DIR: base, JOBPIPE_WEB_PORT: String(port) };
+  const root = new URL("../..", import.meta.url).pathname;
+  const child = spawn(process.execPath, ["scripts/jobpipe.ts", "start"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      child.stdout.on("data", d => { if (String(d).includes("running at")) resolve(); });
+      child.once("exit", () => reject(new Error("start command exited early")));
+      setTimeout(() => reject(new Error("start timeout")), 30000);
+    });
+    const status = spawnSync(process.execPath, ["scripts/jobpipe.ts", "status"], { cwd: root, env, encoding: "utf8" });
+    expect(status.status).toBe(0); expect(status.stdout).toContain("Running");
+    const record = JSON.parse(readFileSync(path.join(base, "data/engine/runtime.json"), "utf8"));
+    const stop = spawnSync(process.execPath, ["scripts/jobpipe.ts", "stop"], { cwd: root, env, encoding: "utf8" });
+    expect(stop.status).toBe(0); expect(stop.stdout).toContain("Stopped");
+    await new Promise(r => child.once("exit", r));
+    expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(false);
+    const hb = JSON.parse(readFileSync(path.join(base, "data/engine/heartbeat.json"), "utf8"));
+    expect(hb.status).toBe("idle"); expect(hb.pid).toBe(record.pid);
+    expect(() => process.kill(record.webPid, 0)).toThrow();
+    const again = spawnSync(process.execPath, ["scripts/jobpipe.ts", "stop"], { cwd: root, env, encoding: "utf8" });
+    expect(again.status).toBe(0);
+  } finally { if (child.exitCode === null) child.kill("SIGKILL"); }
+}, 90000);

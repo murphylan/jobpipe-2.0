@@ -7,6 +7,8 @@ import { afterEach, expect, it } from "vitest";
 import { initializeWorkspace } from "./initialize";
 import { readHeartbeatStatus } from "./heartbeat";
 import { runtimeStatus, startRuntime, stopRuntime, type RuntimeHandle } from "./runtime";
+import { beginJournal } from "./journal";
+import { publishEvent } from "../agent/publish";
 
 const dirs: string[] = [];
 const handles: RuntimeHandle[] = [];
@@ -103,15 +105,67 @@ it("reclaims after abnormal engine exit without second business mutation", async
     setTimeout(() => reject(new Error("helper timeout")), 15000);
   });
   expect((await runtimeStatus(base)).state).toBe("Running");
+  publishEvent(base, { taskId: "acceptance-t08", event: "DISCOVERED", payload: { job: { id: "job-t08", company: "虚构公司T08", role: "Engineer", channel: "test", location: "Remote", remote: "remote", salaryPosted: null, salaryAnswer: null, matchPoints: [], redFlags: [], conclusion: "pending", status: "new", version: 1, updatedAt: new Date().toISOString(), url: "https://example.invalid/t08", description: "fictional" } } });
+  await new Promise(r => setTimeout(r, 3000));
   const jobsBefore = readFileSync(path.join(base, "data/jobs.json"), "utf8");
+  expect(jobsBefore).toContain("job-t08");
   const record = JSON.parse(readFileSync(path.join(base, "data/engine/runtime.json"), "utf8"));
   child.kill("SIGKILL");
   await new Promise(r => child.once("exit", r));
   expect((await runtimeStatus(base)).state).toBe("Degraded");
   if (record.webPid && alive(record.webPid)) process.kill(record.webPid, "SIGKILL");
   await new Promise(r => setTimeout(r, 500));
+  beginJournal(base, "acceptance-t08-recovery", ["jobs.json"]);
+  writeFileSync(path.join(base, "data/jobs.json"), JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), jobs: [] }));
   const h = await start(base, port);
   expect((await runtimeStatus(base)).state).toBe("Running");
   expect(readFileSync(path.join(base, "data/jobs.json"), "utf8")).toBe(jobsBefore);
   await stopRuntime(base); await h.stopped;
 }, 60000);
+
+
+it("rejects identity mismatches and damaged records", async () => {
+  const base = workspace(); const h = await start(base);
+  const recordFile = path.join(base, "data/engine/runtime.json");
+  const record = JSON.parse(readFileSync(recordFile, "utf8"));
+  writeFileSync(recordFile, JSON.stringify({ ...record, lockToken: "wrong-token" }));
+  expect((await runtimeStatus(base)).state).toBe("Degraded");
+  await expect(stopRuntime(base, 1000)).rejects.toThrow(/identity/);
+  writeFileSync(recordFile, JSON.stringify(record));
+  const hbFile = path.join(base, "data/engine/heartbeat.json");
+  const hb = JSON.parse(readFileSync(hbFile, "utf8"));
+  writeFileSync(hbFile, JSON.stringify({ ...hb, pid: 999999, updatedAt: new Date().toISOString() }));
+  expect((await runtimeStatus(base)).state).toBe("Degraded");
+  await stopRuntime(base); await h.stopped;
+  writeFileSync(recordFile, "{damaged");
+  expect((await runtimeStatus(base)).state).toBe("Degraded");
+  await expect(stopRuntime(base, 1000)).rejects.toThrow(/damaged/);
+  writeFileSync(recordFile, JSON.stringify({ ...record, instanceId: "../escape" }));
+  expect((await runtimeStatus(base)).state).toBe("Degraded");
+}, 30000);
+
+it("refuses a second instance while residual web remains", async () => {
+  const base = workspace(); const h = await start(base);
+  const record = JSON.parse(readFileSync(path.join(base, "data/engine/runtime.json"), "utf8"));
+  // Simulate engine death leaving web: point record at a dead pid/token.
+  writeFileSync(path.join(base, "data/engine/runtime.json"), JSON.stringify({ ...record, pid: 999999, lockToken: "stale" }));
+  rmSync(path.join(base, "data/.engine.lock"), { force: true });
+  await expect(startRuntime(base, { port: nextPort(), webArgs: FAKE_WEB })).rejects.toThrow(/residual web/);
+  writeFileSync(path.join(base, "data/engine/runtime.json"), JSON.stringify(record));
+  await h.stop();
+}, 30000);
+
+it("cancels safely during Starting and recovers from record write failure", async () => {
+  const base = workspace(); const port = nextPort();
+  const slowWeb = ["-e", "setTimeout(()=>{require('node:http').createServer((q,r)=>{r.writeHead(200,{'x-jobpipe-instance':process.env.JOBPIPE_INSTANCE_ID||''});r.end('{}')}).listen(Number(process.env.JOBPIPE_WEB_PORT),'127.0.0.1')},4000)"];
+  const starting = startRuntime(base, { port, webArgs: slowWeb, probeTimeoutMs: 15000 });
+  await new Promise(r => setTimeout(r, 1200));
+  const stoppedStatus = await stopRuntime(base, 10000);
+  const handle = await starting; await handle.stopped;
+  expect(stoppedStatus.state).toBe("Stopped");
+  expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(false);
+  const base2 = workspace();
+  mkdirSync(path.join(base2, "data/engine/runtime.json"), { recursive: true });
+  await expect(startRuntime(base2, { port: nextPort(), webArgs: FAKE_WEB })).rejects.toThrow();
+  expect(existsSync(path.join(base2, "data/.engine.lock"))).toBe(false);
+}, 30000);

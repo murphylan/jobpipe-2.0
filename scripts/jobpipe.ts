@@ -13,6 +13,7 @@ try {
   } else if (command === "stop") {
     const status = await stopRuntime(base);
     console.log(`JobPipe ${status.state}: ${status.detail}`);
+    if (status.state !== "Stopped") process.exitCode = 1;
   } else if (command === "status") {
     const status = await runtimeStatus(base);
     console.log(`JobPipe ${status.state} url=${status.url} pid=${status.pid ?? "-"} webPid=${status.webPid ?? "-"} heartbeat=${status.heartbeat} (${status.detail})`);

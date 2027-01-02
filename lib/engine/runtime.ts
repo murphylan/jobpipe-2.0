@@ -10,13 +10,18 @@ import { runDaemonLoop } from "./run-daemon.ts";
 import { atomicCreateFileSync, atomicWriteFileSync } from "./storage.ts";
 
 export type RuntimePhase = "starting" | "running" | "stopping" | "degraded";
-export type RuntimeRecord = { instanceId: string; pid: number; webPid: number | null; port: number; startedAt: string; phase: RuntimePhase };
+export type RuntimeRecord = { instanceId: string; pid: number; lockToken: string; webPid: number | null; port: number; startedAt: string; phase: RuntimePhase };
 export type RuntimeState = "Running" | "Starting" | "Stopping" | "Degraded" | "Stopped";
 export type RuntimeStatus = { state: RuntimeState; instanceId: string | null; pid: number | null; webPid: number | null; port: number; url: string; heartbeat: string; detail: string };
 
 export const DEFAULT_WEB_PORT = 5173;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PHASES: RuntimePhase[] = ["starting", "running", "stopping", "degraded"];
 const recordPath = (base: string) => path.join(base, "data/engine/runtime.json");
-const stopPath = (base: string, id: string) => path.join(base, "data/engine", `stop-${id}.json`);
+function stopPath(base: string, id: string): string {
+  if (!UUID_RE.test(id)) throw new Error("invalid instance id");
+  return path.join(base, "data/engine", `stop-${id}.json`);
+}
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 export function webPort(env: NodeJS.ProcessEnv = process.env): number {
@@ -29,23 +34,35 @@ export function webPort(env: NodeJS.ProcessEnv = process.env): number {
 function pidAlive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch (e) { return (e as { code?: string }).code !== "ESRCH"; }
 }
-export function readRuntimeRecord(base: string): RuntimeRecord | null {
+type RecordRead = { kind: "missing" } | { kind: "invalid"; detail: string } | { kind: "ok"; record: RuntimeRecord };
+function readRecord(base: string): RecordRead {
+  let raw: string;
+  try { raw = readFileSync(recordPath(base), "utf8"); } catch { return { kind: "missing" }; }
   try {
-    const r = JSON.parse(readFileSync(recordPath(base), "utf8"));
-    if (typeof r?.instanceId !== "string" || !Number.isInteger(r?.pid) || !Number.isInteger(r?.port)) return null;
-    return r as RuntimeRecord;
-  } catch { return null; }
+    const r = JSON.parse(raw);
+    if (!UUID_RE.test(r?.instanceId ?? "")) return { kind: "invalid", detail: "instance id is not a UUID" };
+    if (!Number.isInteger(r?.pid) || r.pid <= 0) return { kind: "invalid", detail: "pid is not a positive integer" };
+    if (typeof r?.lockToken !== "string" || !r.lockToken) return { kind: "invalid", detail: "lock token missing" };
+    if (!(r.webPid === null || (Number.isInteger(r.webPid) && r.webPid > 0))) return { kind: "invalid", detail: "web pid invalid" };
+    if (!Number.isInteger(r?.port) || r.port < 1 || r.port > 65535) return { kind: "invalid", detail: "port invalid" };
+    if (!PHASES.includes(r?.phase)) return { kind: "invalid", detail: "phase invalid" };
+    return { kind: "ok", record: r as RuntimeRecord };
+  } catch { return { kind: "invalid", detail: "runtime record is not valid JSON" }; }
 }
-function readLock(base: string): { pid?: unknown } | null {
-  try { return JSON.parse(readFileSync(lockPath(base), "utf8")); } catch { return null; }
+export function readRuntimeRecord(base: string): RuntimeRecord | null {
+  const read = readRecord(base);
+  return read.kind === "ok" ? read.record : null;
+}
+function readLock(base: string): { pid: number; token: string } | null {
+  try {
+    const lock = JSON.parse(readFileSync(lockPath(base), "utf8"));
+    if (!Number.isInteger(lock?.pid) || lock.pid <= 0 || typeof lock?.token !== "string" || !lock.token) return null;
+    return lock;
+  } catch { return null; }
 }
 function writeRecord(base: string, record: RuntimeRecord): void {
   mkdirSync(path.dirname(recordPath(base)), { recursive: true });
   atomicWriteFileSync(recordPath(base), JSON.stringify(record, null, 2) + "\n");
-}
-function removeOwnRecord(base: string, instanceId: string): void {
-  if (readRuntimeRecord(base)?.instanceId === instanceId) rmSync(recordPath(base), { force: true });
-  rmSync(stopPath(base, instanceId), { force: true });
 }
 async function portFree(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -61,98 +78,147 @@ export async function probeWeb(port: number, instanceId: string | null): Promise
   } catch { return false; }
 }
 
-export type StartOptions = { port?: number; webArgs?: string[]; probeTimeoutMs?: number };
+export type StartOptions = { port?: number; webArgs?: string[]; probeTimeoutMs?: number; stopTimeoutMs?: number };
 export type RuntimeHandle = { instanceId: string; port: number; url: string; webPid: number | null; stopped: Promise<void>; stop: () => Promise<void> };
 
 export async function startRuntime(base: string, opts: StartOptions = {}): Promise<RuntimeHandle> {
   if (!existsSync(path.join(base, "data/jobs.json"))) throw new Error("workspace is not initialized; run: npm run engine -- init");
+  const existing = readRecord(base);
+  if (existing.kind === "invalid") throw new Error(`existing runtime record is damaged (${existing.detail}); refusing to start`);
+  if (existing.kind === "ok") {
+    const lock = readLock(base);
+    const engineAlive = lock !== null && lock.pid === existing.record.pid && lock.token === existing.record.lockToken && pidAlive(lock.pid);
+    const webResidual = (existing.record.webPid !== null && pidAlive(existing.record.webPid)) || await probeWeb(existing.record.port, existing.record.instanceId);
+    if (!engineAlive && webResidual) throw new Error("residual web process from a previous instance is still present; refusing to start a second managed instance");
+  }
   const port = opts.port ?? webPort();
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+  const args = opts.webArgs ?? [path.join(root, "node_modules/vinext/dist/cli.js"), "start", "--hostname", "127.0.0.1", "--port", String(port)];
+  if (!opts.webArgs && !existsSync(path.join(root, "dist"))) throw new Error("web build output dist/ is missing; run npm run build first");
+  if (args[0] && !args[0].startsWith("-") && !existsSync(args[0])) throw new Error(`web entry not found: ${args[0]}`);
   if (!(await portFree(port))) throw new Error(`port ${port} is already in use; refusing to start`);
   const daemon = runDaemonLoop(base, { handleSignals: false });
+  const lock = readLock(base);
   const instanceId = randomUUID();
-  const record: RuntimeRecord = { instanceId, pid: process.pid, webPid: null, port, startedAt: new Date().toISOString(), phase: "starting" };
+  const record: RuntimeRecord = { instanceId, pid: process.pid, lockToken: lock?.token ?? "", webPid: null, port, startedAt: new Date().toISOString(), phase: "starting" };
   let web: ChildProcess | null = null;
-  let stopping = false;
+  let webError: Error | null = null as Error | null;
+  let cancelled = false;
+  let stopping: Promise<void> | null = null;
   let resolveStopped!: () => void;
   const stopped = new Promise<void>(r => { resolveStopped = r; });
-  const stop = async (): Promise<void> => {
-    if (stopping) return stopped;
-    stopping = true;
-    record.phase = "stopping"; writeRecord(base, record);
-    if (web && web.exitCode === null && web.signalCode === null) {
-      const exited = new Promise(r => web!.once("exit", r));
-      web.kill("SIGTERM");
-      await Promise.race([exited, sleep(5000).then(() => { web?.kill("SIGKILL"); return exited; })]);
-    }
-    daemon.stop();
-    removeOwnRecord(base, instanceId);
-    resolveStopped();
+  const stop = (): Promise<void> => {
+    if (stopping) return stopping;
+    cancelled = true;
+    stopping = (async () => {
+      try { record.phase = "stopping"; writeRecord(base, record); } catch { /* record write must not block cleanup */ }
+      if (web && web.exitCode === null && web.signalCode === null) {
+        const child = web;
+        const budget = opts.stopTimeoutMs ?? 8000;
+        await new Promise<void>((resolve, reject) => {
+          const killTimer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* already gone */ } }, Math.min(5000, budget));
+          const deadline = setTimeout(() => { cleanup(); reject(new Error("web process did not exit within the stop deadline")); }, budget);
+          const cleanup = () => { clearTimeout(killTimer); clearTimeout(deadline); };
+          child.once("exit", () => { cleanup(); resolve(); });
+          try { child.kill("SIGTERM"); } catch { cleanup(); resolve(); }
+        });
+      }
+      // Clean own record/request while still holding the engine lock.
+      if (readRuntimeRecord(base)?.instanceId === instanceId) rmSync(recordPath(base), { force: true });
+      rmSync(stopPath(base, instanceId), { force: true });
+      daemon.stop();
+      resolveStopped();
+    })().catch(error => {
+      stopping = null;
+      try { record.phase = "degraded"; writeRecord(base, record); } catch { /* keep original error */ }
+      throw error;
+    });
+    return stopping;
   };
+  const poll = setInterval(() => {
+    try {
+      const req = JSON.parse(readFileSync(stopPath(base, instanceId), "utf8"));
+      if (req?.instanceId === instanceId && req?.pid === process.pid && req?.lockToken === record.lockToken) void stop().catch(() => {});
+    } catch { /* no valid stop request */ }
+  }, 500);
+  const onSignal = () => { void stop().catch(() => {}); };
+  process.on("SIGINT", onSignal); process.on("SIGTERM", onSignal);
+  void stopped.then(() => { clearInterval(poll); process.off("SIGINT", onSignal); process.off("SIGTERM", onSignal); });
   try {
     writeRecord(base, record);
-    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-    const args = opts.webArgs ?? [path.join(root, "node_modules/vinext/dist/cli.js"), "start", "--hostname", "127.0.0.1", "--port", String(port)];
     web = spawn(process.execPath, args, { cwd: root, shell: false, stdio: "ignore", env: { ...process.env, PIPELINE_DIR: base, JOBPIPE_INSTANCE_ID: instanceId, JOBPIPE_WEB_PORT: String(port) } });
+    web.once("error", error => { webError = error; });
     record.webPid = web.pid ?? null; writeRecord(base, record);
     let webExited = false;
     web.once("exit", () => {
       webExited = true;
-      if (!stopping && record.phase === "running") { record.phase = "degraded"; writeRecord(base, record); }
+      if (!cancelled && record.phase === "running") { record.phase = "degraded"; try { writeRecord(base, record); } catch { /* status probe still reports degraded */ } }
     });
     const deadline = Date.now() + (opts.probeTimeoutMs ?? 30000);
     for (;;) {
+      if (cancelled) throw new Error("start cancelled");
       if (await probeWeb(port, instanceId)) break;
+      if (webError) throw new Error(`web process failed to spawn: ${webError.message}`);
       if (webExited) throw new Error("web process exited during startup");
       if (Date.now() > deadline) throw new Error("web process did not become ready in time");
       await sleep(250);
     }
+    if (cancelled) throw new Error("start cancelled");
     record.phase = "running"; writeRecord(base, record);
-  } catch (e) {
+  } catch (error) {
     await stop().catch(() => {});
-    throw e;
+    if (cancelled && (error as Error).message === "start cancelled") {
+      return { instanceId, port, url: `http://127.0.0.1:${port}`, webPid: record.webPid, stopped, stop };
+    }
+    throw error;
   }
-  const poll = setInterval(() => {
-    try {
-      const req = JSON.parse(readFileSync(stopPath(base, instanceId), "utf8"));
-      if (req?.instanceId === instanceId && req?.pid === process.pid) { clearInterval(poll); void stop(); }
-    } catch { /* no valid stop request */ }
-  }, 500);
-  void stopped.then(() => clearInterval(poll));
-  const onSignal = () => { void stop(); };
-  process.on("SIGINT", onSignal); process.on("SIGTERM", onSignal);
-  void stopped.then(() => { process.off("SIGINT", onSignal); process.off("SIGTERM", onSignal); });
   return { instanceId, port, url: `http://127.0.0.1:${port}`, webPid: record.webPid, stopped, stop };
 }
 
 export async function runtimeStatus(base: string): Promise<RuntimeStatus> {
-  const record = readRuntimeRecord(base);
+  const read = readRecord(base);
   const lock = readLock(base);
   const heartbeat = readHeartbeatStatus(base);
+  const record = read.kind === "ok" ? read.record : null;
   const port = record?.port ?? webPort();
   const baseStatus = { instanceId: record?.instanceId ?? null, pid: record?.pid ?? null, webPid: record?.webPid ?? null, port, url: `http://127.0.0.1:${port}`, heartbeat: heartbeat.status };
-  const lockPid = typeof lock?.pid === "number" ? lock.pid : null;
-  const engineAlive = lockPid !== null && pidAlive(lockPid);
+  if (read.kind === "invalid") return { ...baseStatus, state: "Degraded", detail: `runtime record damaged: ${read.detail}` };
+  const engineAlive = lock !== null && pidAlive(lock.pid);
   if (!record && !engineAlive) return { ...baseStatus, state: "Stopped", detail: "no running instance" };
-  if (!record || !engineAlive || lockPid !== record.pid) return { ...baseStatus, state: "Degraded", detail: "runtime record and engine lock do not agree" };
+  if (!record || !lock || !engineAlive || lock.pid !== record.pid || lock.token !== record.lockToken)
+    return { ...baseStatus, state: "Degraded", detail: "runtime record and engine lock identity do not agree" };
   if (record.phase === "starting") return { ...baseStatus, state: "Starting", detail: "instance is starting" };
   if (record.phase === "stopping") return { ...baseStatus, state: "Stopping", detail: "stop in progress" };
   const webOk = await probeWeb(port, record.instanceId);
-  if (heartbeat.status === "online" && webOk && record.phase === "running") return { ...baseStatus, state: "Running", detail: "engine and web verified" };
-  return { ...baseStatus, state: "Degraded", detail: `heartbeat=${heartbeat.status} webIdentity=${webOk ? "ok" : "unverified"} phase=${record.phase}` };
+  if (heartbeat.status === "online" && heartbeat.pid === record.pid && webOk && record.phase === "running")
+    return { ...baseStatus, state: "Running", detail: "engine and web verified" };
+  return { ...baseStatus, state: "Degraded", detail: `heartbeat=${heartbeat.status} heartbeatPid=${heartbeat.pid ?? "-"} webIdentity=${webOk ? "ok" : "unverified"} phase=${record.phase}` };
 }
 
 export async function stopRuntime(base: string, timeoutMs = 20000): Promise<RuntimeStatus> {
-  const record = readRuntimeRecord(base);
+  const read = readRecord(base);
+  if (read.kind === "invalid") throw new Error(`runtime record damaged (${read.detail}); stop state cannot be confirmed`);
   const lock = readLock(base);
-  const lockPid = typeof lock?.pid === "number" ? lock.pid : null;
-  if (!record && (lockPid === null || !pidAlive(lockPid))) return runtimeStatus(base);
-  if (!record || lockPid !== record.pid || !pidAlive(record.pid)) throw new Error("runtime identity cannot be confirmed; refusing to stop");
-  mkdirSync(path.dirname(stopPath(base, record.instanceId)), { recursive: true });
-  atomicCreateFileSync(stopPath(base, record.instanceId), JSON.stringify({ instanceId: record.instanceId, pid: record.pid, requestedAt: new Date().toISOString() }) + "\n");
+  if (read.kind === "missing" && (lock === null || !pidAlive(lock.pid))) return runtimeStatus(base);
+  if (read.kind !== "ok" || !lock || lock.pid !== read.record.pid || lock.token !== read.record.lockToken || !pidAlive(read.record.pid))
+    throw new Error("runtime identity cannot be confirmed; refusing to stop");
+  const record = read.record;
+  const file = stopPath(base, record.instanceId);
+  mkdirSync(path.dirname(file), { recursive: true });
+  const payload = JSON.stringify({ instanceId: record.instanceId, pid: record.pid, lockToken: record.lockToken, requestedAt: new Date().toISOString() }) + "\n";
+  if (!atomicCreateFileSync(file, payload)) {
+    let valid = false;
+    try { const req = JSON.parse(readFileSync(file, "utf8")); valid = req?.instanceId === record.instanceId && req?.pid === record.pid && req?.lockToken === record.lockToken; } catch { valid = false; }
+    if (!valid) { rmSync(file, { force: true }); atomicCreateFileSync(file, payload); }
+  }
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    if (!pidAlive(record.pid) || (readRuntimeRecord(base)?.instanceId !== record.instanceId && !existsSync(lockPath(base)))) return runtimeStatus(base);
-    if (Date.now() > deadline) throw new Error("stop timed out; instance state unconfirmed, not force-killed");
+    const webGone = record.webPid === null || !pidAlive(record.webPid);
+    const lockGone = !existsSync(lockPath(base));
+    const heartbeat = readHeartbeatStatus(base);
+    const idle = heartbeat.status === "offline" && heartbeat.pid === record.pid;
+    if (webGone && lockGone && idle) return runtimeStatus(base);
+    if (Date.now() > deadline) throw new Error(`stop timed out (webGone=${webGone} lockReleased=${lockGone} heartbeatIdle=${idle}); not force-killed`);
     await sleep(250);
   }
 }
