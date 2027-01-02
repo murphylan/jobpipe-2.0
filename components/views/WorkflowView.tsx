@@ -49,7 +49,7 @@ export default function WorkflowView({
           <div className="t">
             <h1>快速上手</h1>
           </div>
-          <p>一轮流程 · 每日 {target} 投递 · 只读</p>
+          <p>先连接 AI 助手，再完善个人资料与简历、设置求职目标，然后开始寻找工作。专用求职邮箱为推荐项。</p>
         </div>
       </div>
 
