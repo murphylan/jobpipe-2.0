@@ -104,10 +104,10 @@ function writeRun(baseDir: string, taskId: string, event: string, status: string
 // Git step for a committed task: local commit only, never a
 // push. A Git failure is recorded on the receipt as git:
 // failed and does not roll back the committed data.
-function markGit(baseDir: string, taskId: string, event: string): void {
+function markGit(baseDir: string, taskId: string, event: string, payload?: Record<string, unknown>): void {
   const receipt = readReceipt(baseDir, taskId);
   if (!receipt) return;
-  const git = commitDataGit(baseDir, taskId, gitFilesForEvent(event, taskId));
+  const git = commitDataGit(baseDir, taskId, gitFilesForEvent(event, taskId, payload));
   const ops = { ...((receipt.ops as Record<string, unknown> | undefined) ?? {}), git: git.ok ? "committed" : `failed: ${git.detail}` };
   writeReceipt(baseDir, { ...receipt, ops });
 }
@@ -221,7 +221,7 @@ function applyApprovedEvent(baseDir: string, taskId: string, event: string, pars
   writeReceipt(baseDir, { taskId, event, status: "committed", createdAt: new Date().toISOString(), summary: applied.summary });
   writeRun(baseDir, taskId, event, "committed", applied.summary);
   moveFile(inboxFile, path.join(dataDir(baseDir), "processed"));
-  markGit(baseDir, taskId, event);
+  markGit(baseDir, taskId, event, (parsed as GenericChangeSet).payload);
   return { taskId, outcome: "committed", summary: applied.summary };
 }
 

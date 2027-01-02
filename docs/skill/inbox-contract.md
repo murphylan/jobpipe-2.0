@@ -48,7 +48,7 @@ taskId 是一条事件的幂等键：相同内容重试沿用原键；改变 pay
 | ATTEMPT_RESOLVED | attemptId / outcome（confirmed / not-submitted / uncertain / resolved-confirmed / resolved-not-submitted / escalated）；可选 evidence；confirmed 类结果必须带证据；状态迁移：recorded → confirmed / not-submitted / uncertain；uncertain → resolved-* / escalated；escalated → resolved-* |
 | QUIRK_LEARNED | trigger / action；可选 id / source |
 | PROFILE_CHANGED | 真实 profile 变更字段；高审批 |
-| RESUME_IMPORTED | version / file（inbox PDF）；可选 jobId / note；高审批 |
+| RESUME_IMPORTED | version / file（inbox PDF）；可选 jobId / note / blocks；高审批 |
 | SKILL_REVISED | skillVersion 或 changelog 数组，可同时提供；只更新 skill.json 元信息，不修改活跃文档；高审批 |
 | KNOWLEDGE_CHANGED | action=add：title / body / tags 字符串数组；update：id / expectedUpdatedAt / title / body / tags，Engine 归档旧条目并创建带 supersedes 的新条目，冲突或已归档时拒绝；archive：id / archived 布尔值；reread：可选 taskId；完整日志保留 |
 | GOAL_CHANGED | action=add：goal{name, priority?, status?, roles/industries/locations/employmentTypes/companyPreferences/mustHave/preferred/excluded 字符串数组?, salary{amount?,currency?,period?}|null?}，id 可选（缺省 goal-<taskId>）；action=update：goal{id, ...局部字段}，状态调整（active/paused/ended）与优先级调整均用 update。用户明确表达的要求无需重复确认，不明确的关键条件才询问；薪资未知不猜测。目标不是投递授权 |

@@ -213,6 +213,8 @@ it("does not acknowledge unrelated external edits when committing an approved im
   expect(readJson(base, "receipts/scoped-import.json").status).toBe("committed");
   expect(detectExternalModifications(base).mismatches.join(" ")).toContain("jobs.json");
   const files = gitFilesForEvent("APPLICATION_IMPORTED", "scoped-import");
+  expect(gitFilesForEvent("RESUME_IMPORTED", "imp-1", { blocks: [{ id: "b1" }] })).toContain("resumes.json");
+  expect(gitFilesForEvent("RESUME_IMPORTED", "imp-1", {})).not.toContain("resumes.json");
   expect(files).toContain("applications.json");
   for (const file of ["jobs.json", "mirror/ledger.csv", "attempts.json"]) expect(files).not.toContain(file);
 });
