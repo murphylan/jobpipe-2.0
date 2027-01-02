@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { POST } from "../../app/api/knowledge/route";
 import { POST as archive } from "../../app/api/knowledge/archive/route";
+import { getConsoleToken } from "../console-protection";
 import { readKnowledge } from "../knowledge";
 import { processInboxOnce } from "./daemon";
 import { applyKnowledgeChanged } from "./knowledge-events";
@@ -111,4 +112,35 @@ it.each([
   const base = fixture();
   expect((await POST(req(body))).status).toBe(400);
   expect(existsSync(path.join(base, "data/knowledge.json"))).toBe(false);
+});
+
+it("persists typed metadata and carries omitted values into revisions", async () => {
+  const base = fixture();
+  await submit(base, { title: "Preference", body: "Remote", sourceType: "user", sourceRef: "chat-1", verified: true, expiresAt: "2099-01-01T00:00:00Z" });
+  expect(processInboxOnce(base)[0].outcome).toBe("committed");
+  const old = readKnowledge(base).entries[0];
+  expect(old).toMatchObject({ sourceType: "user", sourceRef: "chat-1", verified: true, expiresAt: "2099-01-01T00:00:00Z" });
+  await submit(base, { action: "update", id: old.id, expectedUpdatedAt: old.updatedAt, title: "Preference", body: "Hybrid", tags: [] });
+  expect(processInboxOnce(base)[0].outcome).toBe("committed");
+  expect(readKnowledge(base).entries[0]).toMatchObject({ sourceType: "user", sourceRef: "chat-1", verified: true, expiresAt: "2099-01-01T00:00:00Z" });
+  expect((await POST(req({ title: "Bad", body: "Bad metadata", sourceType: "unknown" }))).status).toBe(400);
+  expect((await POST(req({ title: "Bad", body: "Bad expiration", expiresAt: "not-a-date" }))).status).toBe(400);
+});
+it("deletion requires explicit local confirmation and Engine evidence; untouched history remains", async () => {
+  const base = fixture();
+  const added = await submit(base, { title: "Selected", body: "Remove this" }); processInboxOnce(base);
+  await submit(base, { title: "Other", body: "Keep this" }); processInboxOnce(base);
+  const entry = readKnowledge(base).entries.find(e => e.id === "k-" + added.taskId)!;
+  const payload = { action: "delete", id: entry.id, expectedUpdatedAt: entry.updatedAt, confirmed: true };
+  const original = readFileSync(path.join(base, "data/knowledge.json"), "utf8");
+  expect((await POST(req(payload))).status).toBe(403);
+  const authorized = (body: unknown) => new Request("http://localhost/api/knowledge", { method: "POST", headers: { host: "localhost", origin: "http://localhost", "x-console-token": getConsoleToken(base) }, body: JSON.stringify(body) });
+  expect((await POST(authorized({ ...payload, confirmed: false }))).status).toBe(400);
+  expect(applyKnowledgeChanged(base, { taskId: "delete-no-evidence", event: "KNOWLEDGE_CHANGED", createdAt: new Date().toISOString(), payload }).ok).toBe(false);
+  const response = await POST(authorized(payload)); expect(response.status).toBe(202);
+  expect(readFileSync(path.join(base, "data/knowledge.json"), "utf8")).toBe(original);
+  const { taskId } = await response.json(); utimesSync(path.join(base, "data/inbox", taskId + ".json"), new Date(0), new Date(0));
+  expect(processInboxOnce(base)[0].outcome).toBe("committed");
+  expect(readKnowledge(base).entries.map(e => e.title)).toEqual(["Other"]);
+  expect(existsSync(path.join(base, "data/receipts", added.taskId + ".json"))).toBe(true);
 });

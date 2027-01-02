@@ -6,7 +6,7 @@ import KnowledgeDrawer from "../components/views/KnowledgeDrawer";
 import type { KnowledgeEntry } from "./knowledge";
 
 const entry: KnowledgeEntry = { id: "fixture", title: "Registration method", body: "Use confirmed email", tags: ["agent-context"], createdAt: "2026-11-07T00:00:00Z", updatedAt: "2026-11-07T00:00:00Z", archived: false };
-const actions = { busy: false, error: "", onClose: () => {}, onSave: async () => {}, onArchive: async () => {} };
+const actions = { busy: false, error: "", onClose: () => {}, onSave: async () => {}, onArchive: async () => {}, onDelete: async () => {} };
 it("Knowledge opens with its list and add button, without an inline editor", () => {
   const html = renderToStaticMarkup(createElement(KnowledgeView, { quirks: [] }));
   expect(html).toContain("添加 Knowledge");

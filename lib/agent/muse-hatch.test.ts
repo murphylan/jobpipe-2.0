@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { afterEach, expect, it } from "vitest";
 import { publishEvent } from "./publish";
 import { processInboxOnce } from "../engine/daemon";
+import { validateContextReference } from "../engine/agent-context";
 import { readKnowledge } from "../knowledge";
 import { queryActivityFeed, writeWaitingAnswer } from "../engine/console";
 import { readHatchEnvironment } from "../muse-hatch";
@@ -77,4 +78,18 @@ it('context-bound completion cannot use a copied fake business Receipt',()=>{
  const proof=path.join(base,'vm/proof.json');writeFileSync(proof,JSON.stringify({receipts:[{taskId:'fake-proof',event:'SCREENED',status:'committed'}]}));
  const done=path.join(base,'vm/done.json');python(['report','--state',run.state,'--status','done','--title','Cannot fabricate completion','--proof-file',proof,'--out',done]);transfer(base,done);expect(process(base)[0].outcome).toBe('rejected');
  expect(queryActivityFeed(base,{}).activities[0].status).toBe('running');
+});
+
+it("reuses memory across rereads and unrelated edits, refreshes actual dependencies", () => {
+ const base=fixture();
+ publishEvent(base,{event:"KNOWLEDGE_CHANGED",payload:{action:"add",title:"Selected",body:"Actual memory",tags:["agent-context"]}});expect(process(base)[0].outcome).toBe("committed");
+ const run=request(base);
+ const ref={contextTaskId:run.event.taskId,contextDigest:run.metadata.digest,runId:"run-one",stage:"screening"};
+ expect(()=>validateContextReference(base,ref)).not.toThrow();
+ publishEvent(base,{event:"KNOWLEDGE_CHANGED",payload:{action:"reread"}});expect(process(base)[0].outcome).toBe("committed");
+ publishEvent(base,{event:"KNOWLEDGE_CHANGED",payload:{action:"add",title:"Unrelated",body:"No dependency",tags:[]}});expect(process(base)[0].outcome).toBe("committed");
+ expect(()=>validateContextReference(base,ref)).not.toThrow();
+ const selected=readKnowledge(base).entries.find(e=>e.title==="Selected")!;
+ publishEvent(base,{event:"KNOWLEDGE_CHANGED",payload:{action:"archive",id:selected.id,archived:true}});expect(process(base)[0].outcome).toBe("committed");
+ expect(()=>validateContextReference(base,ref)).toThrow("loaded memory changed");
 });

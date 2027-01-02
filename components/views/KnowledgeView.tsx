@@ -68,7 +68,13 @@ export default function KnowledgeView({ quirks }: { quirks: Quirk[] }) {
     if (busy) return;
     setSubmitting(true); setFormError(""); setError(""); setNotice("");
     try {
-      const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (payload && typeof payload === "object" && "action" in payload && payload.action === "delete") {
+        const response = await fetch("/api/console-token", { cache: "no-store" });
+        if (!response.ok) throw new Error("无法取得本地操作授权");
+        headers["x-console-token"] = (await response.json()).token;
+      }
+      const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload) });
       if (!response.ok) throw new Error("提交失败，请检查内容后重试");
       const queued = await response.json() as { taskId: string };
       setPending({ taskId: queued.taskId, entryId }); setNotice("已提交，等待 Engine 处理");
@@ -77,7 +83,7 @@ export default function KnowledgeView({ quirks }: { quirks: Quirk[] }) {
   };
   const save = async (values: KnowledgeValues) => {
     if (selection?.kind === "entry") await submit("/api/knowledge", { action: "update", id: selection.entry.id, expectedUpdatedAt: selection.entry.updatedAt, ...values }, selection.entry.id);
-    else if (selection?.kind === "add") await submit("/api/knowledge", values);
+    else if (selection?.kind === "add") await submit("/api/knowledge", { ...values, sourceType: "user", verified: true });
   };
   const open = (next: KnowledgeSelection) => { setFormError(""); setSelection(next); };
   const query = q.toLowerCase().trim();
@@ -117,12 +123,12 @@ export default function KnowledgeView({ quirks }: { quirks: Quirk[] }) {
           </button>
         </li>) : visibleQuirks.map(quirk => <li key={quirk.id}>
           <button className="knowledge-row" onClick={() => open({ kind: "quirk", quirk })}>
-            <span className="knowledge-summary"><strong>{quirk.trigger}</strong><span>{quirk.action}</span></span><span className="knowledge-source">{quirk.source || "—"}</span><time dateTime={quirk.updatedAt}>{quirk.updatedAt.slice(0, 10)}</time>
+            <span className="knowledge-summary"><strong>{quirk.trigger}</strong><span>{quirk.action}</span></span><span className="knowledge-source">{quirk.source || "—"}{quirk.archived ? " · 已归档" : ""}</span><time dateTime={quirk.updatedAt}>{quirk.updatedAt.slice(0, 10)}</time>
           </button>
         </li>)}
       </ul>
       {tab === "knowledge" && loading ? <div className="knowledge-empty" role="status">正在加载…</div> : tab === "knowledge" && error ? <div className="knowledge-empty"><button className="btn" onClick={() => setRefresh(value => value + 1)}>重新加载</button></div> : !(tab === "knowledge" ? entries.length : visibleQuirks.length) && <div className="knowledge-empty">{q ? "没有匹配的条目" : tab === "quirks" ? "暂无系统经验" : showArchived ? "暂无已归档条目" : "暂无知识，点击右上角添加 Knowledge"}</div>}
     </section>
-    {selection && <KnowledgeDrawer key={`${selection.kind}-${drawerKey}`} selection={selection} busy={busy} error={formError} onClose={() => setSelection(null)} onSave={save} onArchive={entry => submit("/api/knowledge/archive", { id: entry.id, archived: !entry.archived }, entry.id)} />}
+    {selection && <KnowledgeDrawer key={`${selection.kind}-${drawerKey}`} selection={selection} busy={busy} error={formError} onClose={() => setSelection(null)} onSave={save} onArchive={entry => submit("/api/knowledge/archive", { id: entry.id, archived: !entry.archived }, entry.id)} onDelete={entry => submit("/api/knowledge", { action: "delete", id: entry.id, expectedUpdatedAt: entry.updatedAt, confirmed: true }, entry.id)} />}
   </div>;
 }

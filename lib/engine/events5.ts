@@ -25,7 +25,7 @@ import { isSafeId } from "./events4.ts";
 import { planFileSchema, profileFileSchema, quirksFileSchema, resumeVersionsFileSchema, waitingFileSchema } from "./schema.ts";
 import { canonicalJson } from "./serialize.ts";
 import { validTime } from "./activity-lifecycle.ts";
-import { readKnowledge } from "../knowledge.ts";
+import { readKnowledge, isActiveKnowledge, isVerifiedKnowledge } from "../knowledge.ts";
 
 export const PLAN_SOURCE_KINDS = ["profile", "knowledge", "quirk", "material", "user-answer"] as const;
 export const PLAN_VALUE_KINDS = ["enum", "text", "file", "secret-action", "absent"] as const;
@@ -93,13 +93,13 @@ function sourceBlocker(baseDir: string, jobId: string, field: PlanField): string
     }
     if (source.kind === "knowledge") {
       const entry = readKnowledge(baseDir).entries.find((e) => e.id === source.ref);
-      return entry && !entry.archived ? null : `knowledge entry ${source.ref} not found or archived`;
+      return entry && isActiveKnowledge(entry) && isVerifiedKnowledge(entry) ? null : `knowledge entry ${source.ref} missing, archived, expired or unverified`;
     }
     if (source.kind === "quirk") {
       const full = path.join(baseDir, "data", "quirks.json");
       if (!existsSync(full)) return `quirk ${source.ref} not found`;
       const parsed = quirksFileSchema.safeParse(readJsonFile(full));
-      return parsed.success && parsed.data.quirks.some((q) => q.id === source.ref) ? null : `quirk ${source.ref} not found`;
+      return parsed.success && parsed.data.quirks.some((q) => q.id === source.ref && !q.archived) ? null : `quirk ${source.ref} not found`;
     }
     if (source.kind === "material") {
       const full = path.join(baseDir, "data", "resume-versions.json");

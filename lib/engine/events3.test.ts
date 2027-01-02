@@ -70,3 +70,13 @@ describe("engine stage 3 events, third batch (temp dirs only)", () => {
     expect(days["2026-10-31"].screening).toBe(1);
   });
 });
+
+it("archives and restores an existing quirk without duplicating or losing its source", () => {
+  const base = fixture();
+  const cs: GenericChangeSet = {taskId:"q-new",event:"QUIRK_LEARNED",createdAt:"2026-11-01T10:00:00Z",payload:{id:"q1",trigger:"site",action:"inspect",source:"test"}};
+  expect(applyQuirkLearned(base,cs).ok).toBe(true);
+  const archive = (archived:boolean) => applyQuirkLearned(base,{...cs,taskId:archived?"q-archive":"q-restore",payload:{archiveId:"q1",archived}});
+  const read=()=>JSON.parse(readFileSync(path.join(base,"data/quirks.json"),"utf8")).quirks;
+  expect(archive(true).ok).toBe(true);expect(read()).toHaveLength(1);expect(read()[0]).toMatchObject({id:"q1",archived:true,source:"test",version:2});
+  expect(archive(false).ok).toBe(true);expect(read()).toHaveLength(1);expect(read()[0]).toMatchObject({archived:false,source:"test",version:3});
+});

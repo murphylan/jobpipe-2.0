@@ -198,6 +198,8 @@ export const profileFileSchema = z.looseObject({
 });
 
 export const quirkSchema = z.looseObject({
+  archived: z.boolean().optional(),
+  archivedAt: z.string().optional(),
   id: z.string(),
   trigger: z.string(),
   action: z.string(),

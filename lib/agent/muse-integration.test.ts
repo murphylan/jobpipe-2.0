@@ -28,7 +28,7 @@ it("requires actual approved runtime inventory rather than an installed flag", (
   expect(() => assertMuseIntegration({ ...approved, runtime_capabilities: [] })).toThrow("not approved");
   expect(() => assertMuseIntegration({ ...approved, capability_diagnostics: ["store unavailable"] })).toThrow("inventory unavailable");
 });
-it("builds reproducible versioned context, excludes archived and unselected secrets, fails closed on corrupt data", () => {
+it("builds reproducible versioned context, excludes archived and unselected secrets, isolates corrupt memory without trusting it", () => {
   const base = fixture();
   const entry = (id: string, tags: string[], body: string, archived = false) => ({ id, title: id, body, tags, archived, createdAt: "now", updatedAt: "now" });
   writeFileSync(path.join(base, "data/knowledge.json"), JSON.stringify({ version: 3, updatedAt: "now", rereads: [], entries: [entry("method", ["agent-context"], "Use email registration; vault reference: company/account"), entry("old", ["agent-context"], "old", true), entry("secret", ["credential", "agent-context"], "DO_NOT_EXPORT"), entry("private", [], "PRIVATE"), entry("unsafe", ["agent-context"], "password=DO_NOT_EXPORT")] }));
@@ -40,7 +40,11 @@ it("builds reproducible versioned context, excludes archived and unselected secr
   expect(readFileSync(path.join(base, "data/knowledge.json"), "utf8")).toBe(bytes);
   expect(() => buildExecutionContext(base, "apply", "Task", "missing")).toThrow("not found");
   writeFileSync(path.join(base, "data/knowledge.json"), "broken");
-  expect(() => buildExecutionContext(base, "apply", "Task")).toThrow();
+  const degraded = buildExecutionContext(base, "apply", "Unrelated work");
+  expect(degraded.knowledge).toEqual([]);
+  expect(degraded.knowledgeError).toContain("invalid");
+  expect(degraded.knowledgeAvailable).toBe(false);
+  expect(readFileSync(path.join(base, "data/knowledge.json"), "utf8")).toBe("broken");
 });
 it("hook retries are idempotent even after Engine receipts, tools remain runtime observations", () => {
   const base = fixture(), contextFile = path.join(base, "context.json");
@@ -109,4 +113,19 @@ it("real child hook and wrapper share sequencing; apply exit never fabricates bu
   const events = queued(base); expect(events.map(e => e.payload.sequence)).toEqual([0, 1, 2]);
   expect(events.at(-1).payload.status).toBe("waiting");
   { const results = processInboxOnce(base, { nowMs: Date.now() + 2000 }); expect(results.every(r => r.outcome === "committed"), JSON.stringify(results)).toBe(true); }
+});
+
+it("filters expired knowledge and archived experience, keeps inferred knowledge explicitly unverified", () => {
+  const base = fixture();
+  const entry = { title: "Inference", body: "Maybe", tags: ["agent-context"], archived: false, createdAt: "now", updatedAt: "now" };
+  writeFileSync(path.join(base,"data/knowledge.json"), JSON.stringify({version:1,updatedAt:"now",rereads:[],entries:[{...entry,id:"expired",expiresAt:"2000-01-01T00:00:00Z"},{...entry,id:"suggestion",sourceType:"agent"}]}));
+  const q = {trigger:"site",action:"inspect",source:"test",version:1,updatedAt:"now"};
+  writeFileSync(path.join(base,"data/quirks.json"),JSON.stringify({version:1,updatedAt:"now",quirks:[{...q,id:"old",archived:true},{...q,id:"active"}]}));
+  writeFileSync(path.join(base,"data/work-settings.json"),"broken");
+  const context=buildExecutionContext(base,"screening","Continue");
+  expect(context.knowledge.map(k=>k.id)).toEqual(["suggestion"]);
+  expect(context.knowledge[0].verified).toBe(false);
+  expect(context.quirks.map(k=>k.id)).toEqual(["active"]);
+  expect(context.workSettingsError).toContain("invalid");
+  expect(readFileSync(path.join(base,"data/work-settings.json"),"utf8")).toBe("broken");
 });

@@ -1,6 +1,6 @@
 // FR-27: Knowledge base (user-managed, separate from quirks.json).
 // - User can add entries (decisions, personal info).
-// - User archives (not deletes); archived entries remain queryable.
+// - Archives remain queryable; expressly confirmed deletion removes only the selected entry.
 // - Muse re-reads before applying; re-reads are logged.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -16,6 +16,10 @@ export type KnowledgeEntry = {
   archived: boolean;
   archivedAt?: string;
   supersedes?: string;
+  sourceType?: "user" | "agent" | "result";
+  sourceRef?: string;
+  verified?: boolean;
+  expiresAt?: string;
 };
 
 export type KnowledgeFile = {
@@ -25,6 +29,21 @@ export type KnowledgeFile = {
   /** Log of Muse re-reads before applying. */
   rereads: { at: string; taskId?: string; count: number }[];
 };
+
+export const knowledgeMetadataSchema = z.object({
+  sourceType: z.enum(["user", "agent", "result"]).optional(),
+  sourceRef: z.string().optional(),
+  verified: z.boolean().optional(),
+  expiresAt: z.string().refine(value => Number.isFinite(Date.parse(value)), "invalid expiration").optional(),
+});
+
+export function isActiveKnowledge(entry: KnowledgeEntry, now = Date.now()): boolean {
+  return !entry.archived && (entry.expiresAt === undefined || Date.parse(entry.expiresAt) > now);
+}
+
+export function isVerifiedKnowledge(entry: KnowledgeEntry): boolean {
+  return entry.verified !== false && (entry.sourceType !== "agent" || entry.verified === true);
+}
 
 const KNOWLEDGE_FILE = "data/knowledge.json";
 
@@ -37,7 +56,7 @@ export function readKnowledge(baseDir: string): KnowledgeFile {
   if (!existsSync(full)) {
     return { version: 1, updatedAt: new Date().toISOString(), entries: [], rereads: [] };
   }
-  const entry = z.object({ id: z.string(), title: z.string(), body: z.string(), tags: z.array(z.string()), createdAt: z.string(), updatedAt: z.string(), archived: z.boolean(), archivedAt: z.string().optional(), supersedes: z.string().optional() }).loose();
+  const entry = z.object({ id: z.string(), title: z.string(), body: z.string(), tags: z.array(z.string()), createdAt: z.string(), updatedAt: z.string(), archived: z.boolean(), archivedAt: z.string().optional(), supersedes: z.string().optional(), ...knowledgeMetadataSchema.shape }).loose();
   return z.object({ version: z.number(), updatedAt: z.string(), entries: z.array(entry), rereads: z.array(z.object({ at: z.string(), taskId: z.string().optional(), count: z.number() }).loose()) }).loose().parse(JSON.parse(readFileSync(full, "utf-8")));
 }
 

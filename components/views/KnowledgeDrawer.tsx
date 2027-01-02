@@ -15,13 +15,14 @@ const PILL = { display: "inline-block", border: "1px solid #dbe7f3", borderRadiu
 const LABEL = { fontSize: 13, color: "#666", marginTop: 14, marginBottom: 4 };
 const TEXT = { whiteSpace: "pre-wrap" as const, overflowWrap: "anywhere" as const };
 
-export default function KnowledgeDrawer({ selection, busy, error, onClose, onSave, onArchive }: {
+export default function KnowledgeDrawer({ selection, busy, error, onClose, onSave, onArchive, onDelete }: {
   selection: KnowledgeSelection;
   busy: boolean;
   error: string;
   onClose: () => void;
   onSave: (values: KnowledgeValues) => Promise<void>;
   onArchive: (entry: KnowledgeEntry) => Promise<void>;
+  onDelete: (entry: KnowledgeEntry) => Promise<void>;
 }) {
   const entry = selection.kind === "entry" ? selection.entry : null;
   const quirk = selection.kind === "quirk" ? selection.quirk : null;
@@ -46,6 +47,7 @@ export default function KnowledgeDrawer({ selection, busy, error, onClose, onSav
         <p style={{ ...TEXT, margin: 0 }}>{quirk.action}</p>
         <dl className="activity-metadata">
           <dt>来源</dt><dd>{quirk.source}</dd>
+          <dt>状态</dt><dd>{quirk.archived ? "已归档" : "有效"}</dd>
           <dt>版本</dt><dd>{quirk.version}</dd>
           <dt>更新时间</dt><dd>{quirk.updatedAt.slice(0, 10)}</dd>
         </dl>
@@ -60,12 +62,19 @@ export default function KnowledgeDrawer({ selection, busy, error, onClose, onSav
           <label htmlFor="knowledge-tags">标签<input id="knowledge-tags" className="knowledge-input" value={tags} onChange={event => setTags(event.target.value)} readOnly={readOnly} placeholder="多个标签用逗号分隔，例如 agent-context" /></label>
         </fieldset>
         {entry && <div className="knowledge-meta">
+          <span>来源：{entry.sourceType === "user" ? "用户直述" : entry.sourceType === "agent" ? "Agent 推断" : entry.sourceType === "result" ? "结果提炼" : "历史记录"}</span>
+          {entry.sourceRef && <span>引用：{entry.sourceRef}</span>}
+          <span>{entry.verified === false || (entry.sourceType === "agent" && entry.verified !== true) ? "待核实" : entry.verified === true ? "已核实" : "未标注核实状态"}</span>
+          {entry.expiresAt && <span>{Date.parse(entry.expiresAt) <= Date.now() ? "已过期" : "有效至"} {entry.expiresAt.slice(0, 10)}</span>}
           <span>创建于 {entry.createdAt.slice(0, 10)}</span><span>更新于 {entry.updatedAt.slice(0, 10)}</span>
           {entry.archivedAt && <span>归档于 {entry.archivedAt.slice(0, 10)}</span>}
         </div>}
         {entry && !entry.archived && <p className="knowledge-hint">保存修改会创建新版本，原条目保留在已归档列表中。</p>}
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 20, paddingTop: 14, borderTop: "1px solid #eef3f9" }}>
           {entry && <button className="btn" type="button" disabled={busy} onClick={() => void onArchive(entry)}>{entry.archived ? <RotateCcw size={14} /> : <Archive size={14} />}{entry.archived ? "恢复条目" : "归档"}</button>}
+          {entry && <button className="btn" type="button" disabled={busy} onClick={() => {
+            if (window.confirm("删除当前知识条目？历史申请记录和已有备份不会删除。")) void onDelete(entry);
+          }}>删除条目</button>}
           <span style={{ flex: 1 }} />
           <button className="btn" type="button" onClick={onClose}>关闭</button>
           {!readOnly && <button className="btn knowledge-primary" type="submit" disabled={busy || !title.trim() || !body.trim()}>{busy ? "等待 Engine 处理…" : entry ? "保存修改" : "添加 Knowledge"}</button>}
