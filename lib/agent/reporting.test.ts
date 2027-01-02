@@ -31,8 +31,15 @@ it("keeps exact inbox retries immutable and rejects changed payloads or already 
   expect(() => publishEvent(base, { ...input, taskId: "old" })).toThrow("Receipt");
 });
 it("a real process supplies ordered live progress, stops on exit and reaches Engine/Activity without fake business completion", async () => {
-  const base = fixture(); const run = runWithActivity({ base, activityId: "real-process", stage: "screening", title: "Real test process", command: [process.execPath, "-e", "setTimeout(() => {}, 150)"], pulseMs: 20 });
-  const result = await run; expect(result.code).toBe(0);
+  const base = fixture(); const release = path.join(base, "release-test-process");
+  const command = `const fs = require('node:fs'); const timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(release)})) clearInterval(timer); }, 10); setTimeout(() => { clearInterval(timer); process.exit(0); }, 4000).unref();`;
+  const run = runWithActivity({ base, activityId: "real-process", stage: "screening", title: "Real test process", command: [process.execPath, "-e", command], pulseMs: 20 });
+  let result;
+  try {
+    for (let i = 0; i < 400 && !(existsSync(path.join(base, "data/inbox")) && events(base).length >= 2); i++) await new Promise(resolve => setTimeout(resolve, 5));
+    expect(events(base).length).toBeGreaterThanOrEqual(2);
+  } finally { writeFileSync(release, "done"); result = await run; }
+  expect(result.code).toBe(0);
   const queued = events(base); expect(queued.length).toBeGreaterThan(2); expect(queued[0].payload.status).toBe("running"); expect(queued.at(-1).payload.status).toBe("done");
   expect(queued.map(e => e.payload.sequence)).toEqual(queued.map((_, i) => i));
   expect(queued.at(-1).evidence[0].text).toContain("process-exit");

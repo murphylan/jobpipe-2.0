@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import path from "node:path";
 import { readMuseSettings, executableExists, type MuseSettings } from "./engine/muse-settings.ts";
-import { assertMuseIntegration } from "./agent/muse-preflight.ts";
+import { assertMuseIntegration, pluginBinding } from "./agent/muse-preflight.ts";
 
 import { museCommands } from "./muse-commands.ts";
 export function readMuseEnvironment(base: string) {
@@ -41,11 +41,9 @@ export async function probeMuse(base: string, settings: MuseSettings, runner = r
   try {
     const inventory = JSON.parse(await runner(settings.museBinary, ["plugins", "inspect", "jobpipe-observer", "--json"], base));
     try { assertMuseIntegration(inventory); result.hooksApproved = true; } catch { result.problems.push("插件钩子尚未全部获准，或插件清单不可用"); }
-    const canonical = (p: string) => { try { return realpathSync(p); } catch { return path.resolve(p); } };
-    const source = inventory.record?.source?.path;
-    const sourceMatches = typeof source === "string" && canonical(source) === canonical(path.join(base, "integrations/muse/jobpipe-observer"));
-    if (!sourceMatches) result.problems.push("插件来源未绑定当前项目，请按本页命令重新安装绑定");
-    result.skillRegistered = sourceMatches && inventory.valid === true && inventory.active === true && inventory.plugin?.capabilities?.skills?.some((s: { id: string }) => s.id === "jobpipe-start") === true;
+    const binding = pluginBinding(inventory, base);
+    if (!binding.sourceMatches) result.problems.push("插件来源未绑定当前项目，请按本页命令重新安装绑定");
+    result.skillRegistered = binding.skillRegistered;
     if (!result.skillRegistered) result.problems.push("尚未注册 JobPipe 轻量入口 Skill，请重新安装当前插件");
   } catch { result.problems.push("未能读取 JobPipe 插件，请检查安装和工作区信任状态"); }
   return result;

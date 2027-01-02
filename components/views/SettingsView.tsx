@@ -104,7 +104,7 @@ function MuseCodeSettings() {
       <section style={card}>
         <h2 style={{ fontSize: 18, marginTop: 0 }}>2. 注册 Muse 入口</h2>
         <p>在 Muse 中注册一个轻量 Skill，定位本项目并读取最新 AGENTS.md 与协议。业务规则始终以项目中的原文件为准。</p>
-        <p style={{ color: "#64748b", fontSize: 13 }}>以下命令基于已提交的绑定。先保存路径，再在终端审查并执行安装及授权；安装使用临时工作目录，不改动 Muse 的项目默认目录。</p>
+        <p style={{ color: "#64748b", fontSize: 13 }}>以下命令基于已提交的绑定。先保存路径，再在终端审查并执行安装及授权；安装使用临时工作目录，不改动 Muse 的项目默认目录。Windows 上这些 POSIX 命令需在兼容的 Git Shell 中执行，不能假定 PowerShell 可直接运行。</p>
         <textarea aria-label="Muse 安装与授权命令" readOnly value={commands!.setup} style={{ ...input, fontFamily: "monospace", minHeight: 155 }} />
         <button className="btn" disabled={dirty || !!pending} onClick={() => copy(commands!.setup)}><Copy size={14} /> 复制配置命令</button>
       </section>
