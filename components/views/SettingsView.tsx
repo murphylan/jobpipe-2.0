@@ -120,15 +120,16 @@ function MuseCodeSettings() {
         <p><a href="/activity">打开 Activity 查看真实运行信号 →</a></p>
       </section>
       <details style={card}><summary>撤销接入与长期记忆</summary><p>撤销钩子授权可执行以下命令。它不删除 JobPipe 的历史业务记录。</p><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{commands!.revoke}</pre><p>账号创建方式、凭证管理器引用等通过 Knowledge 保存为带 agent-context 标签的非秘密条目；新任务会加载有效条目。</p><a href="/knowledge">管理 Knowledge →</a></details>
-<section><h3>投递授权</h3>{auths.length?auths.map(a=><p key={a.id}>{a.id} 范围 {a.jobIds?.join(",")||a.goalId||"-"} 期限 {a.expiresAt} 额度 {a.maxJobs} {a.revoked?"已撤销":"有效"}</p>):<p>未设置授权，默认禁止自主投递</p>}</section>    </>}
+    </>}
   </div>;
 }
 
+function AuthorizationSettings(){const [auths,setAuths]=useState<{id:string;jobIds?:string[];goalId?:string;maxJobs:number;expiresAt:string;revoked?:boolean}[]>([]);useEffect(()=>{const abort=new AbortController();fetchJson<{authorizations:typeof auths}>("/api/authorizations",abort.signal).then(d=>setAuths(d.authorizations)).catch(()=>{});return ()=>abort.abort();},[]);return <section><h3>投递授权</h3>{auths.length?auths.map(a=><p key={a.id}>{a.id} 范围 {a.jobIds?.join(",")||a.goalId||"-"} 期限 {a.expiresAt} 额度 {a.maxJobs} {a.revoked?"已撤销":a.expiresAt<new Date().toISOString()?"已过期":"有效"}</p>):<p>未设置授权，默认禁止自主投递</p>}</section>;}
 export default function SettingsView() {
   const [legacyOpen, setLegacyOpen] = useState(false);
   return <div className="content" style={{ maxWidth: 1080 }}>
     <div className="head"><div className="hicon"><Settings size={24} strokeWidth={1.6} /></div><div><h1>Settings</h1><p>配置 Muse 与 JobPipe 的连接、上下文和上报入口。</p></div></div>
-    <MuseHatchSettings />
+    <MuseHatchSettings /><AuthorizationSettings />
     <details onToggle={event => setLegacyOpen(event.currentTarget.open)}><summary>可选：Muse Code CLI（不同于 Hatch Muse）</summary>{legacyOpen && <MuseCodeSettings />}</details>
   </div>;
 }

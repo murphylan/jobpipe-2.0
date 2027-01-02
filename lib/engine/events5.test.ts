@@ -82,6 +82,7 @@ describe("PLAN_RECORDED (temp dirs only)", () => {
     expect(changelog.entries.at(-1).action).toBe("plan-recorded");
   });
 
+  it("0013 fictional authorization chain", () => { const base=fixture(); writeFileSync(path.join(base,"data","authorizations.json"),JSON.stringify({authorizations:[{id:"auth-1",jobIds:["job-1"],maxJobs:2,expiresAt:"2099-12-31T00:00:00Z",approvalBasis:"user-approved"}],version:1})); const r=applyPlanRecorded(base,planCs("auth-task",{approvalBasis:{kind:"batch-authorization",ref:"auth-1"}})); expect(r.ok).toBe(true); expect(readPlans(base).plans[0].status).toBe("approved"); expect(readPlans(base).plans[0].approvalBasis.ref).toBe("auth-1"); const bad=applyPlanRecorded(base,planCs("auth-bad",{planId:"plan-run-1-v2",planVersion:2,approvalBasis:{kind:"batch-authorization",ref:"missing"}})); expect(bad.ok).toBe(true); expect(readPlans(base).plans.at(-1)!.status).toBe("recorded"); });
   it("recorded (not approved) when the approval basis is missing", () => {
     const base = fixture();
     const r = applyPlanRecorded(base, planCs("plan-task-2", { approvalBasis: undefined }));
