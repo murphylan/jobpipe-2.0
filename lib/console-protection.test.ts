@@ -23,7 +23,7 @@ it.each([
 });
 it("token file is private, reused and never silently replaced if empty/corrupt", async () => {
   const base = mkdtempSync(path.join(tmpdir(), "jobpipe-console-token-")); dirs.push(base); vi.stubEnv("CONSOLE_TOKEN", ""); vi.stubEnv("PIPELINE_DIR", base);
-  const token = getConsoleToken(base); const file = path.join(base, "data/.console-token"); expect(getConsoleToken(base)).toBe(token); expect(statSync(file).mode & 0o777).toBe(0o600);
+  const token = getConsoleToken(base); const file = path.join(base, "data/.console-token"); expect(getConsoleToken(base)).toBe(token); if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
   writeFileSync(file, ""); expect(() => getConsoleToken(base)).toThrow("empty");
   const res = await tokenGet(new Request("http://localhost/api/console-token", { headers: { host: "localhost" } })); expect(res.status).toBe(503); expect(readFileSync(file, "utf8")).toBe("");
 });

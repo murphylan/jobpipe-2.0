@@ -5,6 +5,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, re
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { safeId, validTime } from "./activity-lifecycle.ts";
+import { atomicWriteFileSync, fsyncDirectorySync } from "./storage.ts";
 
 type LiveState = "working" | "waiting_user";
 type Cursor = { at: string; state: LiveState | "done" | "failed" };
@@ -28,16 +29,7 @@ function readMuseLive(base: string): MuseLiveFile {
 }
 
 function persist(base: string, data: MuseLiveFile): void {
-  const file = join(dataDir(base), "muse-live.json");
-  const tmp = file + ".tmp";
-  const fd = openSync(tmp, "w");
-  try {
-    writeFileSync(fd, JSON.stringify(data, null, 2) + "\n", "utf8");
-    fsyncSync(fd);
-  } finally { closeSync(fd); }
-  renameSync(tmp, file);
-  const dir = openSync(dataDir(base), "r");
-  try { fsyncSync(dir); } finally { closeSync(dir); }
+  atomicWriteFileSync(join(dataDir(base), "muse-live.json"), JSON.stringify(data, null, 2) + "\n");
 }
 
 function archive(base: string, file: string, raw: string, mtimeMs: number, error?: string): void {
@@ -50,8 +42,7 @@ function archive(base: string, file: string, raw: string, mtimeMs: number, error
   };
   save(`${id}.json`, raw);
   if (error) save(`${id}.error.json`, JSON.stringify({ error, source: file, rejectedAt: new Date().toISOString() }) + "\n");
-  const archiveDir = openSync(dir, "r");
-  try { fsyncSync(archiveDir); } finally { closeSync(archiveDir); }
+  fsyncDirectorySync(dir);
   // A producer may already have replaced its overwrite-slot. Do not remove it.
   try {
     if (statSync(file).mtimeMs === mtimeMs && readFileSync(file, "utf8") === raw) unlinkSync(file);

@@ -5,6 +5,14 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commitDataGit } from "./git";
 import { acquireLock, lockPath, releaseLock } from "./lock";
+const fdCounts = (globalThis as any).__lockFdCounts ??= { opened: 0, closed: 0, openFds: new Set<number>() };
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  const counts = (globalThis as any).__lockFdCounts ??= { opened: 0, closed: 0, openFds: new Set() };
+  return { ...actual,
+    openSync: (...args: any[]) => { const fd = (actual.openSync as any)(...args); if (String(args[0]).includes(".engine.lock")) { counts.opened++; counts.openFds.add(fd); } return fd; },
+    closeSync: (fd: number) => { if (counts.openFds.has(fd)) { counts.closed++; counts.openFds.delete(fd); } return actual.closeSync(fd); } };
+});
 import { readState, writeState } from "./state";
 
 const temps: string[] = [];
@@ -76,13 +84,25 @@ it("release only removes the lock owned by this process and lease token", () => 
 });
 
 it("repeated lock acquisition closes every successful open descriptor", () => {
-  const base = fixture(); const before = readdirSync("/dev/fd").length;
-  for (let i = 0; i < 50; i++) { expect(acquireLock(base)).toBe(true); releaseLock(base); }
-  expect(readdirSync("/dev/fd").length).toBeLessThanOrEqual(before + 1);
+  const base = fixture(); const before = process.platform === "win32" ? 0 : readdirSync("/dev/fd").length;
+  fdCounts.opened = 0; fdCounts.closed = 0; fdCounts.openFds.clear();
+  for (let i = 0; i < 50; i++) { expect(acquireLock(base)).toBe(true); releaseLock(base); expect(existsSync(lockPath(base))).toBe(false); }
+  expect(fdCounts.opened).toBe(50);
+  expect(fdCounts.closed).toBe(50);
+  expect(fdCounts.openFds.size).toBe(0);
+  if (process.platform !== "win32") expect(readdirSync("/dev/fd").length).toBeLessThanOrEqual(before + 1);
 });
 
 it("a real killed lock holder is reclaimed on the next engine start", () => {
   const base = fixture(); const module = new URL("./lock.ts", import.meta.url).href;
-  const child = spawnSync(process.execPath, ["--input-type=module", "-e", `import { acquireLock } from ${JSON.stringify(module)}; if (!acquireLock(${JSON.stringify(base)})) throw new Error('lock failed'); process.kill(process.pid, 'SIGKILL');`], { encoding: "utf8" });
-  expect(child.signal, child.stderr).toBe("SIGKILL"); expect(acquireLock(base)).toBe(true); releaseLock(base);
+  const marker = path.join(base, "reached-kill.txt");
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", `import { writeFileSync } from 'node:fs'; import { acquireLock } from ${JSON.stringify(module)}; if (!acquireLock(${JSON.stringify(base)})) throw new Error('lock failed'); writeFileSync(${JSON.stringify(marker)}, String(process.pid)); process.kill(process.pid, 'SIGKILL');`], { encoding: "utf8", timeout: 30000 });
+  expect(child.error).toBeUndefined();
+  expect(existsSync(marker)).toBe(true);
+  const deadPid = Number(readFileSync(marker, "utf8"));
+  expect(() => process.kill(deadPid, 0)).toThrow();
+  if (process.platform === "win32") { expect(child.signal).toBeNull(); expect(child.status).not.toBe(0); } else expect(child.signal, child.stderr).toBe("SIGKILL");
+  expect(existsSync(lockPath(base))).toBe(true);
+  expect(JSON.parse(readFileSync(lockPath(base), "utf8")).pid).toBe(deadPid);
+  expect(acquireLock(base)).toBe(true); releaseLock(base); expect(existsSync(lockPath(base))).toBe(false);
 });

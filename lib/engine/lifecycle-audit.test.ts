@@ -4,13 +4,23 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as knowledgePost } from "../../app/api/knowledge/route";
 import { loadFullSnapshotData } from "../datafiles";
 import { listActivity } from "./console";
 import { applyAgentActivity } from "./events4";
 import { readHeartbeatStatus } from "./heartbeat";
 import { processMuseLiveInboxOnce } from "./muse-live";
+const saveControl = (globalThis as any).__museLiveSaveControl ??= { fail: false, calls: 0 };
+vi.mock("./storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./storage")>();
+  const control = (globalThis as any).__museLiveSaveControl ??= { fail: false, calls: 0 };
+  return { ...actual, atomicWriteFileSync: (file: string, data: string, encoding?: BufferEncoding) => {
+    if (control.fail && file.endsWith("muse-live.json")) { control.calls++; throw new Error("injected save failure"); }
+    return actual.atomicWriteFileSync(file, data, encoding);
+  } };
+});
+
 
 const dirs: string[] = [];
 const previousBase = process.env.PIPELINE_DIR;
@@ -52,11 +62,14 @@ describe("Batch 1 findings (Batch 2 repaired assertions; remaining defects expli
     const file = path.join(base, "data/inbox/muse-live/job-a.json");
     write(base, "inbox/muse-live/job-a.json", { jobId: "job-a", state: "working" });
     utimesSync(file, new Date(0), new Date(0));
-    // A directory at the temp destination deterministically injects a write failure.
-    mkdirSync(path.join(base, "data/muse-live.json.tmp"));
-    expect(() => processMuseLiveInboxOnce(base)).toThrow();
+    saveControl.fail = true; saveControl.calls = 0;
+    expect(() => processMuseLiveInboxOnce(base)).toThrow("injected save failure");
+    expect(saveControl.calls).toBe(1);
     expect(existsSync(file)).toBe(true);
     expect(existsSync(path.join(base, "data/muse-live.json"))).toBe(false);
+    saveControl.fail = false;
+    expect(processMuseLiveInboxOnce(base)).toEqual(["job-a"]);
+    expect(existsSync(file)).toBe(false);
   });
   it("A04 repaired: malformed staging is quarantined with a diagnostic", () => {
     const base = fixture();

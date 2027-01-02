@@ -14,7 +14,8 @@
     "privacy:check": "node scripts/check-publication-privacy.ts",
     "typecheck": "tsc --noEmit",
     "privacy:history": "node scripts/check-publication-privacy.ts --history",
-    "check": "npm run privacy:check && npm run typecheck && npm test -- --maxWorkers=2 && npm run build"
+    "check": "npm run privacy:check && npm run typecheck && npm test -- --maxWorkers=2 && npm run build && npm run test:web",
+    "test:web": "node -e \"const {spawnSync}=require('node:child_process');const r=spawnSync(process.execPath,['node_modules/vitest/vitest.mjs','run'],{stdio:'inherit',env:{...process.env,JOBPIPE_WEB_ACCEPTANCE:'1'}});process.exit(r.status??1)\""
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

@@ -25,7 +25,7 @@ export function initializeWorkspace(baseDir: string): { created: string[] } {
       "activity.json": { ...meta, activities: [] }, "waiting.json": { ...meta, items: [] },
       "plans.json": { ...meta, plans: [] }, "checkpoints.json": { ...meta, checkpoints: [] },
       "attempts.json": { ...meta, attempts: [] }, "muse-live.json": { ...meta, live: {} },
-      "changelog.json": { entries: [{ at: stamp, action: "workspace-initialized", target: "data/", version: 1, note: "Created empty workspace; no personal facts or sample business records imported." }] },
+      "changelog.json": { ...meta, entries: [{ at: stamp, action: "workspace-initialized", target: "data/", version: 1, note: "Created empty workspace; no personal facts or sample business records imported." }] },
     };
     const created: string[] = [];
     try {

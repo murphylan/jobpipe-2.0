@@ -2,6 +2,13 @@ import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, renameSync, unlink
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 
+/** Directory fsync is unsupported on Windows (EPERM); file fsync + rename still apply. */
+export function fsyncDirectorySync(dir: string): void {
+  if (process.platform === "win32") return;
+  const directory = openSync(dir, "r");
+  try { fsyncSync(directory); } finally { closeSync(directory); }
+}
+
 /** Same-directory replacement: readers see either the old or complete new file. */
 export function atomicWriteFileSync(file: string, data: string | Uint8Array, _encoding?: string): void {
   const dir = path.dirname(file);
@@ -11,8 +18,7 @@ export function atomicWriteFileSync(file: string, data: string | Uint8Array, _en
     const fd = openSync(temp, "wx", 0o600);
     try { writeFileSync(fd, data); fsyncSync(fd); } finally { closeSync(fd); }
     renameSync(temp, file);
-    const directory = openSync(dir, "r");
-    try { fsyncSync(directory); } finally { closeSync(directory); }
+    fsyncDirectorySync(dir);
   } finally {
     try { unlinkSync(temp); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
   }
@@ -25,8 +31,7 @@ export function atomicCreateFileSync(file: string, data: string): boolean {
   try {
     atomicWriteFileSync(temp, data);
     try { linkSync(temp, file); } catch (e) { if ((e as NodeJS.ErrnoException).code === "EEXIST") return false; throw e; }
-    const directory = openSync(path.dirname(file), "r");
-    try { fsyncSync(directory); } finally { closeSync(directory); }
+    fsyncDirectorySync(path.dirname(file));
     return true;
   } finally { try { unlinkSync(temp); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; } }
 }
