@@ -19,7 +19,8 @@ import path from "node:path";
 import { backupData } from "../backup.ts";
 import { parseCsv } from "../csv.ts";
 import { beginJournal, commitJournal, restoreJournal } from "./journal.ts";
-import { applicationsFileSchema, changelogFileSchema, jobsFileSchema } from "./schema.ts";
+import { appStageSchema, applicationsFileSchema, changelogFileSchema, followupDetailsSchema, jobsFileSchema } from "./schema.ts";
+import { OFFER_DECISION_ACTION } from "../ledger.ts";
 import { canonicalJson, csvField } from "./serialize.ts";
 import { validateDataDir } from "./validate.ts";
 
@@ -67,11 +68,19 @@ export function applyFollowupReceived(baseDir: string, cs: GenericChangeSet): Ev
   const dataDir = path.join(baseDir, "data");
   const stamp = cs.createdAt;
   const rowId = String(cs.payload.ledgerRowId ?? "");
-  const stage = cs.payload.stage;
+  const stageParsed = appStageSchema.safeParse(cs.payload.stage);
   if (rowId === "") return { ok: false, errors: ["E_SCHEMA: payload.ledgerRowId missing"] };
-  if (typeof stage !== "string" || stage === "") return { ok: false, errors: ["E_SCHEMA: payload.stage missing"] };
+  if (!stageParsed.success) return { ok: false, errors: ["E_SCHEMA: payload.stage invalid"] };
+  const stage = stageParsed.data;
   if (!hasEvidence(cs, ["employer-message", "employer-confirmation"]))
     return { ok: false, errors: ["E_EVIDENCE_MISSING: followup needs an employer-message or employer-confirmation entry"] };
+  const details = followupDetailsSchema.safeParse(cs.payload);
+  if (!details.success) return { ok: false, errors: ["E_SCHEMA: invalid followup details"] };
+  const extra = details.data;
+  if ((extra.offer?.decision === "accepted" || extra.offer?.decision === "declined") &&
+      !(cs.evidence ?? []).some(e => e.kind === "user-approval" && typeof e.text === "string" && e.text.trim()))
+    return { ok: false, errors: ["E_EVIDENCE_MISSING: Offer decision requires user approval"] };
+  const structured = Object.values(extra).some(v => v !== undefined);
   const files = ["applications.json", "mirror/ledger.csv", "changelog.json"];
   let summary = "";
   const result = commitFiles(baseDir, cs.taskId, files, () => {
@@ -89,19 +98,58 @@ export function applyFollowupReceived(baseDir: string, cs: GenericChangeSet): Ev
     if (typeof cs.payload.nextAction === "string") next[15] = cs.payload.nextAction;
     if (typeof cs.payload.nextActionDate === "string") next[16] = cs.payload.nextActionDate;
     if (typeof cs.payload.notes === "string") next[18] = cs.payload.notes;
-    lines[idx] = next.map(csvField).join(",");
-    writeFileSync(ledgerPath, lines.join("\n"), "utf-8");
-
     const appsPath = path.join(dataDir, "applications.json");
     const appsParsed = applicationsFileSchema.safeParse(readJsonFile(appsPath));
     if (!appsParsed.success) throw new Error("applications.json: invalid");
-    const appsData = appsParsed.data as { applications: Record<string, unknown>[]; version: number };
+    const appsData = appsParsed.data;
     const app = appsData.applications.find((a) => String(a.ledgerRowId ?? "") === rowId);
+    if (!app && structured) throw new Error("E_GUARD: structured followup needs an application");
     if (app) {
       app.stage = stage;
       if (typeof cs.payload.nextAction === "string") app.nextAction = cs.payload.nextAction;
       if (typeof cs.payload.nextActionDate === "string") app.nextActionDue = cs.payload.nextActionDate;
+      if (extra.interviews) {
+        const rounds = new Map((app.interviews ?? []).map(v => [v.id, v]));
+        for (const round of extra.interviews) rounds.set(round.id, { ...rounds.get(round.id), ...round });
+        app.interviews = [...rounds.values()];
+        if (stage === "interview") {
+          const upcoming = app.interviews.filter(v => v.at && v.status === "scheduled" && Date.parse(v.at) >= Date.parse(stamp))
+            .sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!))[0];
+          app.interviewAt = upcoming?.at ?? null;
+          if (upcoming?.at && typeof cs.payload.nextAction !== "string" && typeof cs.payload.nextActionDate !== "string") {
+            next[15] = "面试准备"; next[16] = upcoming.at.slice(0, 10);
+          } else if (!upcoming && next[15] === "面试准备") {
+            next[15] = ""; next[16] = "";
+          }
+        }
+      }
+      if (extra.offer) {
+        app.offer = { ...app.offer, ...extra.offer };
+        if (stage === "offer") {
+          if ((app.offer.decision ?? "pending") === "pending" && app.offer.decisionDeadline) {
+            next[15] = OFFER_DECISION_ACTION; next[16] = app.offer.decisionDeadline;
+          } else if (["accepted", "declined"].includes(app.offer.decision ?? "") && next[15] === OFFER_DECISION_ACTION) {
+            next[15] = ""; next[16] = "";
+          }
+        }
+      }
+      if (extra.rejectionReason !== undefined) app.rejectionReason = extra.rejectionReason;
+      if (extra.communications) {
+        const records = [...(app.communications ?? [])];
+        for (const [i, communication] of extra.communications.entries()) {
+          const ref = communication.ref ?? cs.taskId + "-" + i;
+          if (!records.some(c => c.ref === ref)) records.push({ ...communication, ref });
+        }
+        app.communications = records;
+      }
+      if (extra.interviews || extra.offer) {
+        app.nextAction = next[15] || null;
+        app.nextActionDue = next[16] || null;
+      }
+      if (structured) { app.version++; app.updatedAt = stamp; }
     }
+    lines[idx] = next.map(csvField).join(",");
+    writeFileSync(ledgerPath, lines.join("\n"), "utf-8");
     writeFileSync(appsPath, canonicalJson({ ...appsData, version: appsData.version + 1, updatedAt: stamp }), "utf-8");
 
     const changelogPath = path.join(dataDir, "changelog.json");

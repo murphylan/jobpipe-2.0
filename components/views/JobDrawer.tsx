@@ -2,12 +2,13 @@
 
 import { X } from "lucide-react";
 import type { Job } from "../../lib/jobs";
+import type { Application } from "../../lib/datafiles";
 
 export default function JobDrawer({ job, onClose, application }: {
   job: Job | null;
   onClose: () => void;
   // FR-26: 岗位合页 - 传入关联的申请记录
-  application?: { id: string; stage: string; appliedAt?: string | null } | null;
+  application?: ({ id: string; stage: string; appliedAt?: string | null } & Partial<Pick<Application, "interviews" | "offer" | "rejectionReason" | "communications" | "interviewAt">>) | null;
 }) {
   if (!job) return null;
   return (
@@ -97,6 +98,27 @@ export default function JobDrawer({ job, onClose, application }: {
               <p className="dmut">尚未投递</p>
             )}
           </div>
+          {application?.interviews?.length ? (
+            <div className="dsec"><h3>面试记录</h3>
+              {application.interviews.map(round => <div key={round.id} style={{ marginBottom: 10 }}>
+                <b>{round.round ?? round.id}</b>
+                <div>{round.at ?? "时间待确认"} · {round.status ? {scheduled:"已安排",completed:"已完成",cancelled:"已取消"}[round.status] : "状态待确认"}</div>
+                {round.result && <p>{round.result}</p>}{round.summary && <p>{round.summary}</p>}
+              </div>)}
+            </div>
+          ) : application?.interviewAt ? <div className="dsec"><h3>面试时间</h3><p>{application.interviewAt}</p></div> : null}
+          {application?.offer && <div className="dsec"><h3>Offer</h3><div className="dgrid">
+            <span>薪资</span><b>{application.offer.salary != null ? [application.offer.salary.toLocaleString(), application.offer.currency, application.offer.period].filter(Boolean).join(" ") : "待确定"}</b>
+            {application.offer.location && <><span>工作地点</span><b>{application.offer.location}</b></>}
+            {application.offer.startAt && <><span>入职时间</span><b>{application.offer.startAt}</b></>}
+            {application.offer.terms && <><span>关键条款</span><b>{application.offer.terms}</b></>}
+            <span>决策期限</span><b>{application.offer.decisionDeadline ?? "待确定"}</b>
+            <span>用户决定</span><b>{{pending:"待决定",accepted:"已接受",declined:"已拒绝"}[application.offer.decision ?? "pending"]}</b>
+          </div></div>}
+          {application?.rejectionReason && <div className="dsec"><h3>招聘反馈</h3><p>{application.rejectionReason}</p></div>}
+          {application?.communications?.length ? <div className="dsec"><h3>沟通记录</h3>
+            {application.communications.map((c,i) => <div key={c.ref ?? i} style={{ marginBottom: 10 }}><small>{c.at} · {c.source ?? "沟通"}</small><p>{c.summary}</p></div>)}
+          </div> : null}
         </div>
       </aside>
     </>
