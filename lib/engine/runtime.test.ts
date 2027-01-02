@@ -1,0 +1,117 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, expect, it } from "vitest";
+import { initializeWorkspace } from "./initialize";
+import { readHeartbeatStatus } from "./heartbeat";
+import { runtimeStatus, startRuntime, stopRuntime, type RuntimeHandle } from "./runtime";
+
+const dirs: string[] = [];
+const handles: RuntimeHandle[] = [];
+afterEach(async () => {
+  for (const h of handles.splice(0)) await h.stop().catch(() => {});
+  dirs.splice(0).forEach(d => rmSync(d, { recursive: true, force: true }));
+});
+let portSeq = 19100 + Math.floor(Math.random() * 500);
+const nextPort = () => ++portSeq;
+function workspace(): string {
+  const base = mkdtempSync(path.join(tmpdir(), "jobpipe-runtime-"));
+  dirs.push(base); initializeWorkspace(base); return base;
+}
+const FAKE_WEB = ["-e", "require('node:http').createServer((req,res)=>{res.writeHead(200,{'x-jobpipe-instance':process.env.JOBPIPE_INSTANCE_ID||''});res.end('{}')}).listen(Number(process.env.JOBPIPE_WEB_PORT),'127.0.0.1')"];
+async function start(base: string, port = nextPort()) {
+  const h = await startRuntime(base, { port, webArgs: FAKE_WEB, probeTimeoutMs: 10000 });
+  handles.push(h); return h;
+}
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+it("starts engine and web, reports Running, stops cleanly and idempotently", async () => {
+  const base = workspace(); const h = await start(base);
+  const status = await runtimeStatus(base);
+  expect(status.state).toBe("Running"); expect(status.webPid).toBe(h.webPid);
+  await expect(startRuntime(base, { port: nextPort(), webArgs: FAKE_WEB })).rejects.toThrow(/already running/);
+  const stopped = await stopRuntime(base);
+  await h.stopped;
+  expect(stopped.state).toBe("Stopped");
+  expect(readHeartbeatStatus(base).status).toBe("offline");
+  expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(false);
+  expect(h.webPid && alive(h.webPid)).toBe(false);
+  expect((await stopRuntime(base)).state).toBe("Stopped");
+}, 30000);
+
+it("refuses an occupied port without disturbing the occupant", async () => {
+  const base = workspace(); const port = nextPort();
+  const occupant = createServer((_req, res) => res.end("other"));
+  await new Promise<void>(r => occupant.listen(port, "127.0.0.1", r));
+  try {
+    await expect(startRuntime(base, { port, webArgs: FAKE_WEB })).rejects.toThrow(/already in use/);
+    expect(occupant.listening).toBe(true);
+    expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(false);
+  } finally { await new Promise(r => occupant.close(r)); }
+}, 30000);
+
+it("recovers resources when web fails during startup", async () => {
+  const base = workspace();
+  await expect(startRuntime(base, { port: nextPort(), webArgs: ["-e", "process.exit(3)"], probeTimeoutMs: 10000 })).rejects.toThrow(/exited during startup/);
+  expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(false);
+  expect(existsSync(path.join(base, "data/engine/runtime.json"))).toBe(false);
+  expect((await runtimeStatus(base)).state).toBe("Stopped");
+}, 30000);
+
+it("keeps engine running and reports Degraded when web exits later", async () => {
+  const base = workspace(); const h = await start(base);
+  process.kill(h.webPid!, "SIGKILL");
+  await new Promise(r => setTimeout(r, 800));
+  expect((await runtimeStatus(base)).state).toBe("Degraded");
+  expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(true);
+  await stopRuntime(base); await h.stopped;
+}, 30000);
+
+it("ignores stale and mismatched stop requests", async () => {
+  const base = workspace(); const h = await start(base);
+  mkdirSync(path.join(base, "data/engine"), { recursive: true });
+  writeFileSync(path.join(base, "data/engine/stop-stale.json"), JSON.stringify({ instanceId: "stale", pid: process.pid }));
+  writeFileSync(path.join(base, `data/engine/stop-${h.instanceId}.json`), JSON.stringify({ instanceId: h.instanceId, pid: 999999 }));
+  await new Promise(r => setTimeout(r, 1200));
+  expect((await runtimeStatus(base)).state).toBe("Running");
+  rmSync(path.join(base, `data/engine/stop-${h.instanceId}.json`));
+  await stopRuntime(base); await h.stopped;
+}, 30000);
+
+it("survives five start/stop/status rounds with no residue", async () => {
+  const base = workspace();
+  for (let i = 0; i < 5; i++) {
+    const h = await start(base);
+    expect((await runtimeStatus(base)).state).toBe("Running");
+    await stopRuntime(base); await h.stopped;
+    expect((await runtimeStatus(base)).state).toBe("Stopped");
+    expect(h.webPid && alive(h.webPid)).toBe(false);
+  }
+}, 60000);
+
+it("reclaims after abnormal engine exit without second business mutation", async () => {
+  const base = workspace(); const port = nextPort();
+  const helper = path.join(base, "helper.mjs");
+  const runtimeUrl = new URL("./runtime.ts", import.meta.url).href;
+  writeFileSync(helper, `import { startRuntime } from ${JSON.stringify(runtimeUrl)};\nconst h = await startRuntime(${JSON.stringify(base)}, { port: ${port}, webArgs: ${JSON.stringify(FAKE_WEB)}, probeTimeoutMs: 10000 });\nconsole.log('READY ' + h.instanceId);\nawait h.stopped;\n`);
+  const child = spawn(process.execPath, [helper], { stdio: ["ignore", "pipe", "pipe"] });
+  await new Promise<void>((resolve, reject) => {
+    child.stdout.on("data", d => { if (String(d).includes("READY")) resolve(); });
+    child.once("exit", () => reject(new Error("helper exited early")));
+    setTimeout(() => reject(new Error("helper timeout")), 15000);
+  });
+  expect((await runtimeStatus(base)).state).toBe("Running");
+  const jobsBefore = readFileSync(path.join(base, "data/jobs.json"), "utf8");
+  const record = JSON.parse(readFileSync(path.join(base, "data/engine/runtime.json"), "utf8"));
+  child.kill("SIGKILL");
+  await new Promise(r => child.once("exit", r));
+  expect((await runtimeStatus(base)).state).toBe("Degraded");
+  if (record.webPid && alive(record.webPid)) process.kill(record.webPid, "SIGKILL");
+  await new Promise(r => setTimeout(r, 500));
+  const h = await start(base, port);
+  expect((await runtimeStatus(base)).state).toBe("Running");
+  expect(readFileSync(path.join(base, "data/jobs.json"), "utf8")).toBe(jobsBefore);
+  await stopRuntime(base); await h.stopped;
+}, 60000);

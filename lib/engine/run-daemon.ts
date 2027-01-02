@@ -4,7 +4,7 @@ import { readHeartbeatStatus, writeHeartbeat } from "./heartbeat.ts";
 import { readState, writeState } from "./state.ts";
 
 /** Loop errors stay visible until a successful poll; stop is also usable by tests. */
-export function runDaemonLoop(baseDir: string, opts: { pollMs?: number; heartbeatMs?: number } = {}): { stop: () => void } {
+export function runDaemonLoop(baseDir: string, opts: { pollMs?: number; heartbeatMs?: number; handleSignals?: boolean } = {}): { stop: () => void } {
   if (!acquireLock(baseDir)) throw new Error("engine already running: data/.engine.lock is held");
   let stopped = false;
   let error: string | undefined;
@@ -28,7 +28,7 @@ export function runDaemonLoop(baseDir: string, opts: { pollMs?: number; heartbea
   };
   try {
     if (!readState(baseDir)) writeState(baseDir, null);
-    process.on("SIGINT", stop); process.on("SIGTERM", stop);
+    if (opts.handleSignals !== false) { process.on("SIGINT", stop); process.on("SIGTERM", stop); }
     poll();
     pollTimer = setInterval(poll, opts.pollMs ?? 2000);
     heartbeatTimer = setInterval(pulse, opts.heartbeatMs ?? 5000);

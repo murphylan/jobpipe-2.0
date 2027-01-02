@@ -7,6 +7,7 @@ import { afterEach, expect, it } from "vitest";
 import { publishEvent } from "../agent/publish";
 import { processInboxOnce } from "./daemon";
 import { initializeWorkspace } from "./initialize";
+import { runtimeStatus, startRuntime, stopRuntime } from "./runtime";
 
 const dirs: string[] = [];
 afterEach(() => dirs.splice(0).forEach(d => rmSync(d, { recursive: true, force: true })));
@@ -52,4 +53,20 @@ it("serves fictional business data from the production Web build over localhost 
     await new Promise(resolve => child.once("exit", resolve));
     expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
   }
+}, 60000);
+
+
+it("unified start/stop/status runs real web and engine", async () => {
+  const base = workspace(); initializeWorkspace(base);
+  const port = 18787 + Math.floor(Math.random() * 500);
+  const handle = await startRuntime(base, { port, probeTimeoutMs: 30000 });
+  try {
+    expect((await runtimeStatus(base)).state).toBe("Running");
+    const res = await fetch(`http://127.0.0.1:${port}/api/engine`);
+    expect(res.headers.get("x-jobpipe-instance")).toBe(handle.instanceId);
+  } finally {
+    await stopRuntime(base);
+    await handle.stopped;
+  }
+  expect((await runtimeStatus(base)).state).toBe("Stopped");
 }, 60000);
