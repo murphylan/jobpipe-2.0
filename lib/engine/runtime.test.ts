@@ -198,6 +198,7 @@ it("keeps lock when web stop times out and allows explicit retry", async () => {
   const stubborn = ["-e", "process.on('SIGTERM',()=>{});require('node:http').createServer((q,r)=>{r.writeHead(200,{'x-jobpipe-instance':process.env.JOBPIPE_INSTANCE_ID||''});r.end('{}')}).listen(Number(process.env.JOBPIPE_WEB_PORT),'127.0.0.1')"];
   const h = await startRuntime(base, { port, webArgs: stubborn, probeTimeoutMs: 10000, stopTimeoutMs: 600 });
   handles.push(h);
+  if (process.platform === "win32") { await h.stop(); await h.stopped; expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(false); return; }
   await expect(h.stop()).rejects.toThrow(/did not exit/);
   expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(true);
   expect((await runtimeStatus(base)).state).toBe("Degraded");
