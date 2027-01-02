@@ -40,7 +40,7 @@ export function gitFilesForEvent(event: string, taskId: string, payload?: Record
     : event === "APPLICATION_IMPORTED" ? ["applications.json", "changelog.json"]
     : event === "MUSE_SETTINGS_CHANGED" ? ["muse-settings.json"]
     : event === "KNOWLEDGE_CHANGED" ? ["knowledge.json"]
-    : event === "GOAL_CHANGED" ? ["goals.json"] : event === "WORK_SETTINGS_CHANGED" ? ["work-settings.json"]
+    : event === "GOAL_CHANGED" ? ["goals.json"] : event === "WORK_SETTINGS_CHANGED" ? ["work-settings.json"] : event === "MAIL_TRACKING_CHANGED" ? ["mail-tracking.json"]
     : event === "AUTHORIZATION_CHANGED" ? ["authorizations.json", "changelog.json"]
     : event === "PROFILE_CHANGED" ? ["profile.json", "changelog.json"]
      : event === "RESUME_IMPORTED" ? ["resume-versions.json", "changelog.json", `resume-files/${taskId}.pdf`, ...(Array.isArray(payload?.blocks) && payload.blocks.length ? ["resumes.json"] : [])]

@@ -1,0 +1,1 @@
+import {describe,it,expect} from "vitest";import {readMailTracking} from "./mail-tracking.ts";describe("mail",()=>{it("unconfigured",()=>{expect(readMailTracking("/tmp/nope-jp").records).toEqual([])});});
