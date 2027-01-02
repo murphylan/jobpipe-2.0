@@ -3,6 +3,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { processMuseLiveInboxOnce } from "./muse-live";
+const saveControl = (globalThis as any).__museLiveSaveControl ??= { fail: false, calls: 0 };
+vi.mock("./storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./storage")>();
+  const control = (globalThis as any).__museLiveSaveControl ??= { fail: false, calls: 0 };
+  return { ...actual, atomicWriteFileSync: (file: string, data: string, encoding?: BufferEncoding) => {
+    if (control.fail && file.endsWith("muse-live.json")) { control.calls++; throw new Error("injected save failure"); }
+    return actual.atomicWriteFileSync(file, data, encoding);
+  } };
+});
+
 const dirs: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 const now = Date.parse("2026-11-06T10:00:00Z");
@@ -29,8 +39,11 @@ describe("Engine live inbox durability and recovery", () => {
   });
   it("preserves input on save failure and succeeds on the next engine poll", () => {
     const base = fixture(); const p = submit(base, { jobId: "job", state: "working" });
-    mkdirSync(file(base, "muse-live.json")); expect(() => processOnce(base)).toThrow();
-    expect(existsSync(p)).toBe(true); rmSync(file(base, "muse-live.json"), { recursive: true });
+    saveControl.fail = true; saveControl.calls = 0;
+    expect(() => processOnce(base)).toThrow("injected save failure");
+    expect(saveControl.calls).toBe(1);
+    expect(existsSync(p)).toBe(true); expect(existsSync(file(base, "muse-live.json"))).toBe(false);
+    saveControl.fail = false;
     expect(processOnce(base)).toEqual(["job"]); expect(canonical(base).version).toBe(1);
   });
   it("replays safely after canonical save succeeds but archive fails", () => {
