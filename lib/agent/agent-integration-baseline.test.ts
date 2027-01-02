@@ -58,7 +58,7 @@ describe("agent integration baseline", () => {
     const marker = path.join(base, "exec-marker");
     const fakeDir = mkdtempSync(path.join(tmpdir(), "jobpipe-fake-muse-")); dirs.push(fakeDir);
     const fakeJs = path.join(fakeDir, "fake-muse.cjs");
-    writeFileSync(fakeJs, `const fs = require("node:fs"); const a = process.argv.slice(2); if (a[0] === "plugins") { console.log(fs.readFileSync(process.env.FAKE_INVENTORY, "utf8")); process.exit(0); } if (a[0] === "exec") { fs.writeFileSync(process.env.FAKE_EXEC_MARKER, "ran"); process.exit(0); }`);
+    writeFileSync(fakeJs, `const fs = require("node:fs"); const a = [require("node:path").basename(process.argv[1] ?? "")]; if (a[0] === "plugins") { console.log(fs.readFileSync(process.env.FAKE_INVENTORY, "utf8")); process.exit(0); } if (a[0] === "exec") { fs.writeFileSync(process.env.FAKE_EXEC_MARKER, "ran"); process.exit(0); }`);
     const binary = process.execPath;
     const run = (inv: unknown, extra: string[] = []) => {
       writeFileSync(inventoryFile, JSON.stringify(inv)); rmSync(marker, { force: true });
@@ -79,6 +79,6 @@ describe("agent integration baseline", () => {
     const preview = run(own, ["--preview"]);
     expect(preview.ok).toBe(true); expect(JSON.parse(preview.out).workspace).toBe(base);
     const correct = run(own);
-    expect(correct.ok).toBe(true); expect(existsSync(marker)).toBe(true);
+    expect(correct.ok, correct.out).toBe(true); expect(existsSync(marker)).toBe(true);
   }, 60000);
 });
