@@ -31,7 +31,7 @@ import { checkForceMode } from "./force-mode.ts";
 import type { ChangeSetInput } from "./expand.ts";
 import { applyDiscovered, applyFollowupReceived, type GenericChangeSet } from "./events.ts";
 import { applyScreened, applyTailored, applyUserDecided } from "./events2.ts";
-import { HIGH_APPROVAL_EVENTS, applyProfileChanged, applyQuirkLearned, applyResumeImported, applySkillRevised } from "./events3.ts";
+import { HIGH_APPROVAL_EVENTS, applyProfileChanged, applyQuirkLearned, applyResumeImported, applySkillRevised, applyAuthorizationChanged } from "./events3.ts";
 import { applyAgentActivity, applyAgentWaiting, applyDeletion, applyWaitingAnswer } from "./events4.ts";
 import { applyPlanRecorded } from "./events5.ts";
 import { applyAttemptRecorded, applyAttemptResolved, applyCheckpointRecorded } from "./events6.ts";
@@ -216,7 +216,7 @@ function applyApprovedEvent(baseDir: string, taskId: string, event: string, pars
       ? applyResumeImported(baseDir, parsed as GenericChangeSet)
       : event === "APPLICATION_IMPORTED"
         ? applyApplicationImported(baseDir, parsed as GenericChangeSet)
-        : applySkillRevised(baseDir, parsed as GenericChangeSet);
+        : event === "AUTHORIZATION_CHANGED" ? applyAuthorizationChanged(baseDir, parsed as GenericChangeSet) : applySkillRevised(baseDir, parsed as GenericChangeSet);
   if (!applied.ok) return reject(baseDir, taskId, event, applied.errors, inboxFile);
   writeReceipt(baseDir, { taskId, event, status: "committed", createdAt: new Date().toISOString(), summary: applied.summary });
   writeRun(baseDir, taskId, event, "committed", applied.summary, (parsed as GenericChangeSet).payload);

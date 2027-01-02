@@ -16,7 +16,7 @@ import { commitFiles, readJsonFile, type EventResult, type GenericChangeSet } fr
 import { changelogFileSchema, profileFileSchema, quirksFileSchema, resumeBlockSchema, resumesFileSchema, resumeVersionsFileSchema, skillFileSchema } from "./schema.ts";
 import { canonicalJson } from "./serialize.ts";
 
-export const HIGH_APPROVAL_EVENTS = ["PROFILE_CHANGED", "RESUME_IMPORTED", "SKILL_REVISED", "APPLICATION_IMPORTED"] as const;
+export const HIGH_APPROVAL_EVENTS = ["PROFILE_CHANGED", "RESUME_IMPORTED", "SKILL_REVISED", "APPLICATION_IMPORTED", "AUTHORIZATION_CHANGED"] as const;
 
 function writeChangelogEntry(baseDir: string, stamp: string, action: string, target: string, version: number, note: string): void {
   const changelogPath = path.join(baseDir, "data", "changelog.json");
@@ -152,3 +152,14 @@ export function applyQuirkLearned(baseDir: string, cs: GenericChangeSet): EventR
   if (!result.ok) return result;
   return { ok: true, summary };
 }
+
+export function applyAuthorizationChanged(baseDir: string, cs: GenericChangeSet): EventResult {
+  const p=cs.payload as Record<string,unknown>; const auth=p.authorization as Record<string,unknown>|undefined; const revokeId=typeof p.revokeId==="string"?p.revokeId:null;
+  if(!auth&&!revokeId)return{ok:false,errors:["E_SCHEMA: authorization or revokeId required"]};
+  let summary=""; const result=commitFiles(baseDir,cs.taskId,["authorizations.json","changelog.json"],()=>{
+    const file=path.join(baseDir,"data","authorizations.json"); const data=existsSync(file)?readJsonFile(file) as {authorizations:Record<string,unknown>[];version:number}: {authorizations:[],version:0};
+    if(revokeId){const a=data.authorizations.find(x=>x.id===revokeId); if(a)a.revoked=true;}
+    if(auth){if(data.authorizations.some(x=>x.id===auth.id))throw new Error("E_DUPLICATE: authorization exists"); data.authorizations.push(auth);}
+    writeFileSync(file,canonicalJson({...data,version:data.version+1,updatedAt:cs.createdAt}),"utf-8");
+    writeChangelogEntry(baseDir,cs.createdAt,"authorization-changed","authorizations.json",data.version+1,cs.taskId); summary="AUTHORIZATION_CHANGED";});
+  return result.ok?{ok:true,summary}:result;}

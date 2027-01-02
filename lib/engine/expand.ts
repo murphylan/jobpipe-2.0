@@ -265,7 +265,7 @@ export function expandApplicationSubmitted(
   const hasEmployer = evidence.some((e) => e.kind === "employer-confirmation" && e.text.trim() !== "");
   const hasApproval = evidence.some((e) => e.kind === "user-approval" && e.text.trim() !== "");
   if (!hasEmployer) errors.push("E_EVIDENCE_MISSING: no employer-confirmation evidence");
-  if (!hasApproval) errors.push("E_EVIDENCE_MISSING: no user-approval evidence");
+  // authorization-backed confirmed attempt checked below; employer evidence still required
 
   const ledgerPath = path.join(baseDir, "data", "mirror", "ledger.csv");
   if (!existsSync(ledgerPath)) errors.push("ledger.csv: real mirror file missing");
@@ -314,6 +314,7 @@ export function expandApplicationSubmitted(
     }
   }
 
+  if (!hasApproval) { let okAuth=false; try{const at=readJson(baseDir,"attempts.json") as {attempts?:Record<string,unknown>[]}|null; const aid=typeof payload.attemptId==="string"?payload.attemptId:null; okAuth=!!at?.attempts?.some(a=>a.attemptId===aid&&a.authorizationId&&(a.status==="confirmed"||a.status==="resolved-confirmed"));}catch{} if(!okAuth) errors.push("E_EVIDENCE_MISSING: no user-approval evidence"); }
   if (errors.length) return { ok: false, errors };
 
   const ids = ledgerRows.map((r) => Number(r[0])).filter((n) => Number.isFinite(n));

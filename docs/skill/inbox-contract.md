@@ -99,3 +99,5 @@ Activity 的“最近业务处理”来自真实 committed Run + Receipt，只�
 活动可选 `scope=job|batch`：单岗 scope=job 必须关联 jobId；明确的非投递批次使用 scope=batch 且不携带单个 jobId。范围在同一 activityId 内保持不变，后续信号可省略并继承；未声明范围的旧记录不按阶段猜测为批次。投递仍必须逐岗关联、取得批准与业务证明。
 
 岗位发现与匹配：Agent 依据求职目标、个人资料和历史经验使用 DISCOVERED/SCREENED 记录岗位与匹配结果（可选 goalId、matchScore 0-100、mustHaveJudgment、skillGaps、unknowns、validity）；未知信息允许保留，不必逐项询问用户；评分仅辅助判断，不代表录用概率，不作为强制投递门禁。
+
+授权：AUTHORIZATION_CHANGED（高审批）登记/撤销 authorizations.json；批量/条件授权范围内 Agent 自主投递，单岗阻塞记录 AGENT_WAITING 并继续其他岗位；用户要求停止后不再发起新投递，收到 committed Receipt 后才实际提交。
