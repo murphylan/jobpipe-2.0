@@ -113,7 +113,7 @@ it.each(["before-receipt", "after-receipt"])("recovers after SIGKILL %s using th
       process.kill(process.pid, 'SIGKILL');
     });`;
   const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" });
-  expect(child.signal, child.stderr).toBe("SIGKILL");
+  if (process.platform === "win32") expect(child.signal).toBeNull(); else expect(child.signal, child.stderr).toBe("SIGKILL");
   expect(processInboxOnce(base)[0].outcome).toBe(point === "before-receipt" ? "committed" : "duplicate");
   expect(readKnowledge(base).entries).toHaveLength(1);
   expect(readKnowledge(base).version).toBe(2);

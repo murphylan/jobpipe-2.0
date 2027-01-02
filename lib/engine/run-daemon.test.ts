@@ -76,7 +76,7 @@ it("release only removes the lock owned by this process and lease token", () => 
 });
 
 it("repeated lock acquisition closes every successful open descriptor", () => {
-  const base = fixture(); const before = readdirSync("/dev/fd").length;
+  const base = fixture(); if (process.platform === "win32") return; const before = readdirSync("/dev/fd").length;
   for (let i = 0; i < 50; i++) { expect(acquireLock(base)).toBe(true); releaseLock(base); }
   expect(readdirSync("/dev/fd").length).toBeLessThanOrEqual(before + 1);
 });
@@ -84,5 +84,5 @@ it("repeated lock acquisition closes every successful open descriptor", () => {
 it("a real killed lock holder is reclaimed on the next engine start", () => {
   const base = fixture(); const module = new URL("./lock.ts", import.meta.url).href;
   const child = spawnSync(process.execPath, ["--input-type=module", "-e", `import { acquireLock } from ${JSON.stringify(module)}; if (!acquireLock(${JSON.stringify(base)})) throw new Error('lock failed'); process.kill(process.pid, 'SIGKILL');`], { encoding: "utf8" });
-  expect(child.signal, child.stderr).toBe("SIGKILL"); expect(acquireLock(base)).toBe(true); releaseLock(base);
+  if (process.platform === "win32") expect(child.signal).toBeNull(); else expect(child.signal, child.stderr).toBe("SIGKILL"); expect(acquireLock(base)).toBe(true); releaseLock(base);
 });

@@ -12,7 +12,7 @@ import uuid
 STAGES = ('discovery', 'screening', 'tailoring', 'review', 'apply', 'ledger')
 
 def read(file):
-    return json.loads(pathlib.Path(file).read_text())
+    return json.loads(pathlib.Path(file).read_text(encoding='utf-8'))
 
 def stamp():
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
@@ -28,7 +28,7 @@ def write(file, value):
     temp = dest.with_name('.' + dest.name + '.' + uuid.uuid4().hex + '.tmp')
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        with os.fdopen(fd, 'w') as stream:
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
             json.dump(value, stream, ensure_ascii=False, allow_nan=False, indent=2)
         os.replace(temp, dest)
     finally:
@@ -38,7 +38,7 @@ def envelope(event, payload, task_id=None):
     return {'taskId': safe_id(task_id or 'muse-' + uuid.uuid4().hex), 'event': event, 'createdAt': stamp(), 'payload': payload}
 
 def request(args):
-    payload = {'sessionId': safe_id(args.session_id or 'muse-run-' + uuid.uuid4().hex), 'stage': args.stage, 'task': pathlib.Path(args.task_file).read_text()}
+    payload = {'sessionId': safe_id(args.session_id or 'muse-run-' + uuid.uuid4().hex), 'stage': args.stage, 'task': pathlib.Path(args.task_file).read_text(encoding='utf-8')}
     if args.job_id: payload['jobId'] = safe_id(args.job_id)
     if not payload['task'].strip() or len(payload['task']) > 8000: raise ValueError('Task must contain 1 to 8000 characters')
     if pathlib.Path(args.out).exists(): raise ValueError('Request exists; reuse the exact file for a transport retry')

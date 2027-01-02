@@ -82,7 +82,7 @@ it("quotes shell metacharacters as literal paths in generated commands", () => {
   expect(commands.start).toContain("'/task/file `cmd`.md'");
   expect(commands.start).toContain("--stage 'apply'");
 });
-it("generated shell commands execute with literal paths, including quotes and command substitutions", () => {
+it.skipIf(process.platform === "win32")("generated shell commands execute with literal paths, including quotes and command substitutions", () => {
   const base = fixture(), root = path.join(base, "project'$(touch SHOULD_NOT_EXIST)"), binary = path.join(base, "muse'bin");
   mkdirSync(path.join(root, "scripts"), { recursive: true });
   const recorder = `#!/usr/bin/env node\nrequire('node:fs').appendFileSync(process.env.JOBPIPE_TEST_LOG, JSON.stringify(process.argv.slice(2))+'\\n');\n`;
