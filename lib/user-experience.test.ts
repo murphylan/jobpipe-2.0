@@ -12,10 +12,10 @@ import type { Application, ProfileFile } from "./datafiles";
 import { pendingTasks,type BusinessTask } from "./task-state";
 
 const stamp = "2027-01-01T12:00:00Z";
-it("has seven primary navigation destinations and preserves every legacy route", () => {
+it("has nine primary navigation destinations and preserves every legacy route", () => {
   const html = renderToStaticMarkup(createElement(Sidebar,{view:"today",onView:()=>{},badges:{}}));
   const primary = html.match(/<nav aria-label="主要导航">([\s\S]*?)<\/nav>/)?.[1] ?? "";
-  expect((primary.match(/<button/g) ?? []).length).toBe(7);
+  expect((primary.match(/<button/g) ?? []).length).toBe(9);
   for(const title of ["工作台","岗位","申请","个人资料","简历","知识","设置"]) expect(primary).toContain(title);
   const views: View[] = ["today","jobs","applications","profile","jobs-applications","resumes","knowledge","skill","workflow","engine","activity","changelog","settings","help"];
   for(const view of views) expect(viewFromPath(viewToPath(view))).toBe(view);

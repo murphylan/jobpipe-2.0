@@ -1,6 +1,8 @@
 "use client";
 
 import ReconciliationNotice from "./ReconciliationNotice";
+import OnboardingSteps from "./OnboardingSteps";
+import type { View } from "./Sidebar";
 
 import { fetchJson, pollInForeground } from "../lib/polling";
 import { useEffect, useState, type ReactNode } from "react";
@@ -21,7 +23,7 @@ export default function Dashboard({
   offline,
   note,
   onJobClick,
-  onGoActivity,
+  onGoActivity, onGo,
   reminder,
 }: {
   snap: FullSnapshot;
@@ -29,7 +31,7 @@ export default function Dashboard({
   offline: boolean;
   note: string;
   onJobClick?: (jobId: string) => void;
-  onGoActivity?: () => void;
+  onGoActivity?: () => void; onGo?: (v: View) => void;
   reminder?: ReactNode;
 }) {
   const [helpOpen, setHelpOpen] = useState<null | "run" | "note">(null);
@@ -38,7 +40,7 @@ export default function Dashboard({
   // 右侧抽屉：点击任务行查看职位详情（不跳转页面）
   const [drawerJobId, setDrawerJobId] = useState<string | null>(null);
   // Activity 入口的实时信号：与 Activity 页同源（/api/activity 的 running + /api/engine 的心跳），只读。
-  const [workEnabled, setWorkEnabled] = useState<boolean | null>(null);
+  const [workEnabled, setWorkEnabled] = useState<boolean | null>(null); const [goalCount,setGoalCount]=useState<number|null>(null); const [mailAccount,setMailAccount]=useState<string|null|undefined>(undefined);
   const [recent, setRecent] = useState<{ taskId: string; event: string; summary: string; finishedAt: string }[] | null>(null);
   const [live, setLive] = useState<{ running: number; runningTitle: string | null; engineOnline: boolean | null; tasks?: BusinessTask[] }>({ running: 0, runningTitle: null, engineOnline: null });
   // 对账红条：检测活动与岗位不一致、收件箱积压、被拒事件（2026-11-05）
@@ -46,13 +48,13 @@ export default function Dashboard({
   useEffect(() => {
     const poller = pollInForeground(async signal => {
       try {
-        const [a, e, work] = await Promise.all([
+        const [a, e, work, goals, mail] = await Promise.all([
           fetchJson<{ running?: { title: string }[]; tasks?: BusinessTask[]; reporting?: { recentBusiness?: { taskId: string; event: string; summary: string; finishedAt: string }[] } }>("/api/activity", signal),
           fetchJson<{ heartbeat?: { status: string } }>("/api/engine", signal),
-          fetchJson<{ enabled: boolean }>("/api/settings/work", signal).catch(() => null),
+          fetchJson<{ enabled: boolean }>("/api/settings/work", signal).catch(() => null), fetchJson<{goals?:unknown[]}>("/api/goals",signal).catch(()=>null), fetchJson<{account?:string|null}>("/api/settings/mail",signal).catch(()=>null),
         ]);
         if (signal.aborted) return;
-        setWorkEnabled(work?.enabled ?? null);
+        setWorkEnabled(work?.enabled ?? null); setGoalCount(goals?.goals?.length ?? null); setMailAccount(mail ? (mail.account ?? null) : undefined);
         setRecent(a.reporting?.recentBusiness ?? null);
         const r = a.running ?? [];
         const count = freshRuntimeCount(r, a.tasks ?? []);
@@ -72,6 +74,8 @@ export default function Dashboard({
   }, []);
 
   const { ledger, today } = snap;
+  
+  const prepDone=!!snap.profile && (goalCount??0)>0 && snap.resumeVersions.versions.length>0;
   const st = todayStats(ledger, today);
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   const plan = snap.dailyTargets.targets[today] ?? 20;
@@ -119,6 +123,7 @@ export default function Dashboard({
           ⚠️ jobs.json {snap.jobsSource === "corrupt" ? "解析失败" : "缺失"}：Jobs 与存货暂不可信（读到空数组），ledger 不受影响。请先修复 jobs.json 再继续记账。
         </div>
       )}
+      {!prepDone && onGo && <OnboardingSteps onGo={onGo} />}
       <div className="head">
         <div className="hicon">
           <CircleCheck size={24} strokeWidth={1.6} />

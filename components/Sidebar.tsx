@@ -5,20 +5,10 @@ import { Activity, BookOpen, Briefcase, CircleHelp, Cpu, FileText, GraduationCap
 
 export type View = "today" | "jobs" | "applications" | "profile" | "jobs-applications" | "resumes" | "knowledge" | "skill" | "workflow" | "engine" | "activity" | "changelog" | "settings" | "help";
 
-const ITEMS: { id: View; label: string; icon: ReactNode }[] = [
-  { id: "today", label: "工作台", icon: <LayoutGrid size={18} strokeWidth={1.6} /> },
-  { id: "jobs", label: "岗位", icon: <Briefcase size={18} strokeWidth={1.6} /> },
-  { id: "applications", label: "申请", icon: <Send size={18} strokeWidth={1.6} /> },
-  { id: "profile", label: "个人资料", icon: <UserRound size={18} strokeWidth={1.6} /> },
-  { id: "resumes", label: "简历", icon: <FileText size={18} strokeWidth={1.6} /> },
-  { id: "knowledge", label: "知识", icon: <BookOpen size={18} strokeWidth={1.6} /> },
-  { id: "settings", label: "设置", icon: <Settings size={18} strokeWidth={1.6} /> },
-];
+const GROUPS: {title:string;items:{id:View;label:string;icon:ReactNode}[]}[]=[{title:"开始使用",items:[{id:"today",label:"工作台",icon:<LayoutGrid size={18} strokeWidth={1.6}/>},{id:"workflow",label:"快速上手",icon:<ListChecks size={18} strokeWidth={1.6}/>},{id:"activity",label:"待我处理",icon:<Activity size={18} strokeWidth={1.6}/>} ]},{title:"我的求职资料",items:[{id:"profile",label:"个人资料",icon:<UserRound size={18} strokeWidth={1.6}/>},{id:"resumes",label:"简历",icon:<FileText size={18} strokeWidth={1.6}/>},{id:"knowledge",label:"知识",icon:<BookOpen size={18} strokeWidth={1.6}/>}]},{title:"求职进展",items:[{id:"jobs",label:"岗位",icon:<Briefcase size={18} strokeWidth={1.6}/>},{id:"applications",label:"申请",icon:<Send size={18} strokeWidth={1.6}/>},{id:"settings",label:"设置",icon:<Settings size={18} strokeWidth={1.6}/> }]}]; const ITEMS=GROUPS.flatMap(g=>g.items);
 const SECONDARY: typeof ITEMS = [
-  { id: "activity", label: "活动与待定", icon: <Activity size={18} strokeWidth={1.6} /> },
   { id: "jobs-applications", label: "综合记录与历史", icon: <Briefcase size={18} strokeWidth={1.6} /> },
-  { id: "workflow", label: "工作流程", icon: <ListChecks size={18} strokeWidth={1.6} /> },
-  { id: "skill", label: "Skill", icon: <GraduationCap size={18} strokeWidth={1.6} /> },
+  { id: "skill", label: "AI 助手规则", icon: <GraduationCap size={18} strokeWidth={1.6} /> },
   { id: "engine", label: "引擎诊断", icon: <Cpu size={18} strokeWidth={1.6} /> },
   { id: "help", label: "产品手册", icon: <CircleHelp size={18} strokeWidth={1.6} /> },
   { id: "changelog", label: "变更记录", icon: <ListChecks size={18} strokeWidth={1.6} /> },
@@ -55,14 +45,13 @@ export default function Sidebar({
           </div>
         )}
       </div>
-      <nav aria-label="主要导航">
-        {ITEMS.map(it => (
+      <nav aria-label="主要导航">{GROUPS.map(g=><div key={g.title}>{!collapsed && <div style={{padding:"8px 12px 2px",fontSize:11,color:"#64748b"}}>{g.title}</div>}{g.items.map(it => (
           <button key={it.id} className={`nav${view === it.id ? " on" : ""}`} onClick={() => onView(it.id)} title={it.label} aria-label={it.label} aria-current={view === it.id ? "page" : undefined}>
             {it.icon}{!collapsed && it.label}
             {!collapsed && badges[it.id] ? <span className="badge">{badges[it.id]}</span> : null}
             {collapsed && badges[it.id] ? <span className="cbadge">{badges[it.id]}</span> : null}
           </button>
-        ))}
+        ))}</div>)}
       </nav>
       <details className="secondary-nav" open={SECONDARY.some(it => it.id === view) || undefined}>
         <summary title="其他功能" aria-label="其他功能">{collapsed ? "···" : "其他功能"}</summary>

@@ -28,13 +28,13 @@ const TITLES: Record<View, string> = {
   "jobs-applications": "综合记录与历史",
   resumes: "简历",
   knowledge: "知识",
-  skill: "Skill",
-  workflow: "Workflow",
-  engine: "Engine",
-  activity: "Activity",
-  changelog: "Changelog",
+  skill: "AI 助手规则",
+  workflow: "快速上手",
+  engine: "引擎诊断",
+  activity: "待我处理",
+  changelog: "变更记录",
   settings: "设置",
-  help: "Product Manual",
+  help: "产品手册",
 };
 
 const VIEW_IDS = Object.keys(TITLES) as View[];
@@ -115,7 +115,7 @@ export default function App({ initial, initialView = "today" }: { initial: FullS
               {snap.today}
             </span>
           </div>
-          {view === "today" && <Dashboard snap={snap} synced={synced} offline={offline} note={note} onJobClick={goJob} onGoActivity={() => goView("activity")} reminder={<ReminderCard inline onGo={() => goView("activity")} />} />}
+          {view === "today" && <Dashboard snap={snap} synced={synced} offline={offline} note={note} onJobClick={goJob} onGoActivity={() => goView("activity")} onGo={goView} reminder={<ReminderCard inline onGo={() => goView("activity")} />} />}
           {(view === "jobs-applications" || view === "jobs" || view === "applications") && (
             <JobsApplicationsView
               key={`${view}:${jobFocus ?? ""}`}

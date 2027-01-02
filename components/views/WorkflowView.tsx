@@ -4,6 +4,7 @@ import { ListChecks } from "lucide-react";
 import type { DailyTargetsFile, ResumeVersionsFile } from "../../lib/datafiles";
 import type { Snapshot } from "../../lib/pipeline";
 import type { View } from "../Sidebar";
+import OnboardingSteps from "../OnboardingSteps";
 
 const PLATFORMS = [
   { name: "LinkedIn", role: "主攻", note: "remote 岗最多，每日筛新投递" },
@@ -47,13 +48,13 @@ export default function WorkflowView({
         </div>
         <div>
           <div className="t">
-            <h1>Workflow</h1>
+            <h1>快速上手</h1>
           </div>
-          <p>一轮流程 · 每日 {target} 投递 · 只读</p>
+          <p>先连接 AI 助手，再完善个人资料与简历、设置求职目标，然后开始寻找工作。专用求职邮箱为推荐项。</p>
         </div>
       </div>
 
-      <div style={{ background: "#fff", border: "1px solid #dbe7f3", borderRadius: 12, overflow: "hidden", marginBottom: 14 }}>
+      <OnboardingSteps onGo={onGo} /><div style={{ background: "#fff", border: "1px solid #dbe7f3", borderRadius: 12, overflow: "hidden", marginBottom: 14 }}>
         <div style={{ padding: "10px 16px", fontSize: 11, letterSpacing: "0.08em", color: "#64748b", fontWeight: 500, borderBottom: "1px solid #eef3f9", background: "#fff" }}>本轮准备</div>
         <div style={{ padding: 0 }}>
           <div className="kv">
