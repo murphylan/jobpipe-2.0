@@ -21,3 +21,17 @@ jobs:
       - run: npm test -- --maxWorkers=2
       - run: npm run build
       - run: npm run test:web
+      - name: Build platform delivery archive
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        run: node scripts/package-release.ts "${{ runner.temp }}/jobpipe-delivery"
+      - name: Verify extracted platform archive
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        run: node scripts/verify-release.ts "${{ runner.temp }}/jobpipe-delivery"
+      - name: Upload verified candidate
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jobpipe-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/jobpipe-delivery/*
+          if-no-files-found: error
+          retention-days: 14
