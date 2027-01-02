@@ -15,7 +15,7 @@ export type KnowledgeEntry = {
   updatedAt: string;
   archived: boolean;
   archivedAt?: string;
-  supersedes?: string;
+  supersedes?: string; sourceType?: string; sourceRef?: string; verified?: boolean; expiresAt?: string;
 };
 
 export type KnowledgeFile = {
