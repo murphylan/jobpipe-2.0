@@ -16,7 +16,7 @@ export function applyKnowledgeChanged(baseDir: string, cs: GenericChangeSet): Ev
     if (p.action === "add" || p.action === "update") {
       const previous = p.action === "update" ? data.entries.find(e => e.id === p.id) : undefined;
       if (p.action === "update" && (!previous || previous.archived || previous.updatedAt !== p.expectedUpdatedAt)) throw new Error("E_CONFLICT: knowledge changed or archived; reload before editing");
-      const entry: KnowledgeEntry = { id: `k-${cs.taskId}`, title: (p.title as string).trim(), body: (p.body as string).trim(), tags: p.tags as string[], createdAt: cs.createdAt, updatedAt: cs.createdAt, archived: false };
+      const entry: KnowledgeEntry = { id: `k-${cs.taskId}`, title: (p.title as string).trim(), body: (p.body as string).trim(), tags: p.tags as string[], createdAt: cs.createdAt, updatedAt: cs.createdAt, archived: false, sourceType: p.sourceType as string|undefined, sourceRef: p.sourceRef as string|undefined, verified: p.verified as boolean|undefined, expiresAt: p.expiresAt as string|undefined };
       if (data.entries.some(e => e.id === entry.id)) throw new Error("E_DUPLICATE: knowledge id exists");
       if (previous) {
         entry.supersedes = previous.id;
