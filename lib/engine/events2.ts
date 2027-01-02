@@ -98,7 +98,7 @@ export function applyTailored(baseDir: string, cs: GenericChangeSet): EventResul
     if (rvData.versions.some((v) => v.version === resumeVersion))
       throw new Error(`E_DUPLICATE: resume version ${resumeVersion} already registered`);
     evidence.promote();
-    rvData.versions.push({ version: resumeVersion, jobId, file, createdAt: stamp, note: typeof cs.payload.note === "string" ? cs.payload.note : "" });
+    rvData.versions.push({ version: resumeVersion, jobId, file, createdAt: stamp, note: typeof cs.payload.note === "string" ? cs.payload.note : "", ...(typeof cs.payload.baseVersion === "string" && cs.payload.baseVersion ? { baseVersion: cs.payload.baseVersion } : {}) });
     writeFileSync(rvPath, canonicalJson({ ...rvData, version: rvData.version + 1, updatedAt: stamp }), "utf-8");
     writeChangelog(baseDir, stamp, "tailored", "resume-versions.json", rvData.version, `${cs.taskId} tailored ${jobId} -> ${resumeVersion}`);
     summary = `TAILORED ${jobId} -> ${resumeVersion}`;

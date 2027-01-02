@@ -77,7 +77,7 @@ export function readSkillDocs(baseDir: string): SkillDoc[] {
 // ---- JSON contracts (mirror docs/skill/10-json-contracts.md) ----
 
 export type JobsFile = { version: number; updatedAt: string; jobs: Job[] };
-export type ResumeVersion = { version: string; jobId: string; file: string | null; createdAt: string; note: string; fileExists?: boolean };
+export type ResumeVersion = { version: string; jobId: string; file: string | null; createdAt: string; note: string; fileExists?: boolean; baseVersion?: string };
 export type ResumeVersionsFile = { version: number; updatedAt: string; versions: ResumeVersion[]; selected: Record<string, string> };
 export type Quirk = { id: string; trigger: string; action: string; source: string; version: number; updatedAt: string };
 export type QuirksFile = { version: number; updatedAt: string; quirks: Quirk[] };

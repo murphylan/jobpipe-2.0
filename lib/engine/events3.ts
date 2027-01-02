@@ -13,7 +13,7 @@ import { atomicWriteFileSync as writeFileSync } from "./storage.ts";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { commitFiles, readJsonFile, type EventResult, type GenericChangeSet } from "./events.ts";
-import { changelogFileSchema, profileFileSchema, quirksFileSchema, resumeVersionsFileSchema, skillFileSchema } from "./schema.ts";
+import { changelogFileSchema, profileFileSchema, quirksFileSchema, resumeBlockSchema, resumesFileSchema, resumeVersionsFileSchema, skillFileSchema } from "./schema.ts";
 import { canonicalJson } from "./serialize.ts";
 
 export const HIGH_APPROVAL_EVENTS = ["PROFILE_CHANGED", "RESUME_IMPORTED", "SKILL_REVISED", "APPLICATION_IMPORTED"] as const;
@@ -62,7 +62,9 @@ export function applyResumeImported(baseDir: string, cs: GenericChangeSet): Even
   const file = evidence.file;
   if (typeof version !== "string" || version === "") return { ok: false, errors: ["E_SCHEMA: payload.version missing"] };
   let summary = "";
-  const result = commitFiles(baseDir, cs.taskId, ["resume-versions.json", "changelog.json", evidence.journalPath], () => {
+  const blocks = Array.isArray(cs.payload.blocks) ? cs.payload.blocks : [];
+  const files = ["resume-versions.json", "changelog.json", evidence.journalPath, ...(blocks.length ? ["resumes.json"] : [])];
+  const result = commitFiles(baseDir, cs.taskId, files, () => {
     evidence.promote();
     const rvPath = path.join(baseDir, "data", "resume-versions.json");
     const parsed = resumeVersionsFileSchema.safeParse(readJsonFile(rvPath));
@@ -72,6 +74,14 @@ export function applyResumeImported(baseDir: string, cs: GenericChangeSet): Even
       throw new Error(`E_DUPLICATE: resume version ${version} already registered`);
     rvData.versions.push({ version, jobId: typeof cs.payload.jobId === "string" ? cs.payload.jobId : "imported", file, createdAt: stamp, note: typeof cs.payload.note === "string" ? cs.payload.note : "" });
     writeFileSync(rvPath, canonicalJson({ ...rvData, version: rvData.version + 1, updatedAt: stamp }), "utf-8");
+    if (blocks.length) {
+      const rPath = path.join(baseDir, "data", "resumes.json");
+      const cur = existsSync(rPath) ? resumesFileSchema.safeParse(readJsonFile(rPath)) : { success: true, data: { blocks: [], version: 0, updatedAt: "" } } as const;
+      if (!cur.success) throw new Error("resumes.json: invalid");
+      const data = cur.data as { blocks: Record<string, unknown>[]; version: number };
+      for (const b of blocks) { const parsedBlock = resumeBlockSchema.safeParse(b); if (!parsedBlock.success) throw new Error("blocks: invalid resume block"); if (!data.blocks.some(x => x.id === parsedBlock.data.id)) data.blocks.push(parsedBlock.data as Record<string, unknown>); }
+      writeFileSync(rPath, canonicalJson({ ...data, version: data.version + 1, updatedAt: stamp }), "utf-8");
+    }
     writeChangelogEntry(baseDir, stamp, "resume-imported", "resume-versions.json", rvData.version, `${cs.taskId} imported ${version}`);
     summary = `RESUME_IMPORTED ${version}`;
   });

@@ -16,3 +16,5 @@ resumes.json 是只读构件库，kind 包括 skill / project / summary / experi
 现有导入 handler 只注册版本与 PDF，不拆解写入 resumes.json 构件库，也不自动变更 selected；没有对应已实现事件时报告限制，不直接补写。现存正式 PDF 引用仍可只读使用。
 
 事件格式、幂等与恢复见 [inbox-contract.md](inbox-contract.md)。选用版本仍需聊天确认，PDF 生成或注册不等于投递授权。
+
+智能定制与复查：依据岗位与真实资料调整简历，检查事实一致性、关键词覆盖、ATS 可读性与隐私，不复杂打分；Agent 自主完成初稿及优化，仅关键个人事实无法核实时合并询问；已有正式版本不得擅自覆盖，定制时记录真实 baseVersion 与 note 修改/复查摘要。
