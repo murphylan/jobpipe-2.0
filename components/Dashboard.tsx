@@ -3,7 +3,7 @@
 import ReconciliationNotice from "./ReconciliationNotice";
 
 import { fetchJson, pollInForeground } from "../lib/polling";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CircleCheck, CircleHelp, FolderOpen } from "lucide-react";
 import type { BusinessTask } from "../lib/task-state";
 import { freshRuntimeCount, pendingTasks } from "../lib/task-state";
@@ -22,6 +22,7 @@ export default function Dashboard({
   note,
   onJobClick,
   onGoActivity,
+  reminder,
 }: {
   snap: FullSnapshot;
   synced: string;
@@ -29,6 +30,7 @@ export default function Dashboard({
   note: string;
   onJobClick?: (jobId: string) => void;
   onGoActivity?: () => void;
+  reminder?: ReactNode;
 }) {
   const [helpOpen, setHelpOpen] = useState<null | "run" | "note">(null);
   // 数据源路径 popover 独立 state（2026-11-05）
@@ -36,22 +38,27 @@ export default function Dashboard({
   // 右侧抽屉：点击任务行查看职位详情（不跳转页面）
   const [drawerJobId, setDrawerJobId] = useState<string | null>(null);
   // Activity 入口的实时信号：与 Activity 页同源（/api/activity 的 running + /api/engine 的心跳），只读。
+  const [workEnabled, setWorkEnabled] = useState<boolean | null>(null);
+  const [recent, setRecent] = useState<{ taskId: string; event: string; summary: string; finishedAt: string }[] | null>(null);
   const [live, setLive] = useState<{ running: number; runningTitle: string | null; engineOnline: boolean | null; tasks?: BusinessTask[] }>({ running: 0, runningTitle: null, engineOnline: null });
   // 对账红条：检测活动与岗位不一致、收件箱积压、被拒事件（2026-11-05）
   const [recon, setRecon] = useState<{ issues: { type: string; severity: string; title: string; detail: string }[] }>({ issues: [] });
   useEffect(() => {
     const poller = pollInForeground(async signal => {
       try {
-        const [a, e] = await Promise.all([
-          fetchJson<{ running?: { title: string }[]; tasks?: BusinessTask[] }>("/api/activity", signal),
+        const [a, e, work] = await Promise.all([
+          fetchJson<{ running?: { title: string }[]; tasks?: BusinessTask[]; reporting?: { recentBusiness?: { taskId: string; event: string; summary: string; finishedAt: string }[] } }>("/api/activity", signal),
           fetchJson<{ heartbeat?: { status: string } }>("/api/engine", signal),
+          fetchJson<{ enabled: boolean }>("/api/settings/work", signal).catch(() => null),
         ]);
         if (signal.aborted) return;
+        setWorkEnabled(work?.enabled ?? null);
+        setRecent(a.reporting?.recentBusiness ?? null);
         const r = a.running ?? [];
         const count = freshRuntimeCount(r, a.tasks ?? []);
         setLive({ tasks: a.tasks, running: count, runningTitle: count === 1 ? r[0]?.title ?? a.tasks?.find(task => task.runtime.status === "running")?.company ?? null : null, engineOnline: e.heartbeat?.status === "online" });
-      } catch { if (!signal.aborted) setLive({ running: 0, runningTitle: null, engineOnline: null }); }
-    }, 2000);
+      } catch { if (!signal.aborted) { setLive({ running: 0, runningTitle: null, engineOnline: null }); setWorkEnabled(null); setRecent(null); } }
+    }, 10000);
     return poller.stop;
   }, []);
   useEffect(() => {
@@ -82,6 +89,7 @@ export default function Dashboard({
   };
   // 真实可用存货：从 jobs.json 算，不是从今日动作计数算
   const allJobs = snap.jobs.jobs;
+  const pendingOffers = snap.applications.applications.filter(app => app.stage === "offer" && (!app.offer?.decision || app.offer.decision === "pending"));
   const approvedAvail = allJobs.filter((j) => j.status === "approved").length;
   const screeningAvail = allJobs.filter((j) => j.status === "screening").length;
   const stockTotal = approvedAvail + screeningAvail;
@@ -117,8 +125,7 @@ export default function Dashboard({
         </div>
         <div>
           <div className="t">
-            <h1>Today&apos;s run</h1>
-            <HelpTip id="run" text={`Remote 优先 · $120K+ · LinkedIn/Indeed`} />
+            <h1>求职工作台</h1>
             <span className="pill">
               <i className={`dot live${offline ? " n" : ""}`} />
               {offline ? "Offline, retrying" : `Live · synced ${clock(synced)}`}
@@ -148,7 +155,8 @@ export default function Dashboard({
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, color: "#666", marginBottom: 12 }}>
         <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: live.running > 0 ? "#2563eb" : "#1a7f37", flexShrink: 0 }} />
         {live.running > 0 ? `Muse 正在干：${live.runningTitle ? `${live.runningTitle}（${live.running} 项进行中）` : `${live.running} 项进行中`}` : "暂无新鲜运行信号"}
-        {live.engineOnline === null ? "" : live.engineOnline ? " · 引擎在线" : " · 引擎离线"}
+        {live.engineOnline === null ? " · 引擎状态未知" : live.engineOnline ? " · 引擎在线" : " · 引擎离线"}
+        <span className="pill">{workEnabled === null ? "主动工作状态未知" : workEnabled ? "主动工作开启" : "主动工作暂停（手动工作仍可执行）"}</span>
         {onGoActivity ? (
           <button onClick={onGoActivity} style={{ background: "none", border: "none", color: "#2563eb", cursor: "pointer", fontSize: 13, padding: 0 }}>
             去 Activity 看 →
@@ -162,8 +170,11 @@ export default function Dashboard({
         <ReconciliationNotice issues={recon.issues} />
       </div>
 
-      {/* Databricks 风格紧凑指标栏 */}
-      <div style={{ display: "flex", alignItems: "stretch", border: "1px solid #e2e8f0", borderRadius: 6, background: "#fff", overflow: "hidden", marginBottom: 12 }}>
+      {reminder}
+      {pendingOffers.length > 0 && <section className="dashboard-panel" aria-label="待决定 Offer"><strong>待决定 Offer · {pendingOffers.length}</strong><ul>{pendingOffers.map(app => { const job = allJobs.find(j => j.id === app.jobId); return <li key={app.id}><button className="jlink" onClick={() => setDrawerJobId(app.jobId)}>{job?.company ?? app.jobId}{job?.role ? ` · ${job.role}` : ""}</button> · 决策期限 {app.offer?.decisionDeadline ?? "待确认"}</li>; })}</ul></section>}
+
+      {/* 保留原统计与任务列表 */}
+      <div className="dashboard-metrics" style={{ display: "flex", alignItems: "stretch", border: "1px solid #e2e8f0", borderRadius: 6, background: "#fff", overflow: "hidden", marginBottom: 12 }}>
         {[
           { label: "PLAN", value: plan, sub: `待处理 ${visibleTasks.length} · 已确认 ${confirmedToday}`, title: `今日目标 ${plan} · 待处理 ${visibleTasks.length}（与下方列表一致） · 已确认 ${confirmedToday} · 存货 ${stockTotal}（可投 ${approvedAvail} + 待批 ${screeningAvail}）`, accent: gap > 0 },
           { label: "发现", value: stages.discovery, sub: "待筛选", title: "待处理列表中待筛选的任务数", pct: pct(stages.discovery, plan) },
@@ -191,6 +202,11 @@ export default function Dashboard({
           </div>
         ))}
       </div>
+
+      <section className="dashboard-panel" aria-label="近期业务成果">
+        <strong>近期业务成果</strong>
+        {recent === null ? <p>暂未读取到业务回执。</p> : recent.length === 0 ? <p>暂无已确认的业务成果。</p> : <ul>{recent.slice(0, 5).map(item => <li key={item.taskId}>{item.summary || item.event} <small>{item.finishedAt}</small></li>)}</ul>}
+      </section>
 
       {/* 今日待投递：投递流水线，仅未投递项 */}
       <TaskList

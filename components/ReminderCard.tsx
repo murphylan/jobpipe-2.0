@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fetchJson, pollInForeground } from "../lib/polling";
 
 const SNOOZE_KEY = "jobpipe-reminder-snoozed-until";
 const SNOOZE_MS = 15 * 60 * 1000;
@@ -8,10 +9,12 @@ const SNOOZE_MS = 15 * 60 * 1000;
 // 右下角常驻提醒卡：待定队列有 open 项时一直挂着，事项清完自动消失。
 // 不自动消失、不做模态拦截：页面其他部分照常用；“稍后再说”只 snooze 15 分钟，
 // 到期重现，没有“一键关掉不管了”。snooze 只在挂载后读 localStorage，避免 hydration 错位。
-export default function ReminderCard({ onGo }: { onGo: () => void }) {
+export default function ReminderCard({ onGo, inline = false }: { onGo: () => void; inline?: boolean }) {
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState<{ waitingId: string; question: string }[]>([]);
   const [snoozedUntil, setSnoozedUntil] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -20,24 +23,13 @@ export default function ReminderCard({ onGo }: { onGo: () => void }) {
     } catch {
       /* 读不到就当没 snooze */
     }
-    let stop = false;
-    const tick = async () => {
+    const poller = pollInForeground(async signal => {
       try {
-        const j = (await (await fetch("/api/waiting", { cache: "no-store" })).json()) as {
-          waiting?: { waitingId: string; question: string; status: string }[];
-        };
-        if (stop) return;
-        setOpen((Array.isArray(j.waiting) ? j.waiting : []).filter((w) => w.status === "open"));
-      } catch {
-        /* 下一轮再试 */
-      }
-    };
-    tick();
-    const t = setInterval(tick, 5000);
-    return () => {
-      stop = true;
-      clearInterval(t);
-    };
+        const j = await fetchJson<{ waiting?: { waitingId: string; question: string; status: string }[] }>("/api/waiting", signal);
+        if (!signal.aborted) { setOpen((j.waiting ?? []).filter(w => w.status === "open")); setLoaded(true); setError(false); }
+      } catch { if (!signal.aborted) setError(true); }
+    }, 5000);
+    return poller.stop;
   }, []);
 
   const snooze = () => {
@@ -60,25 +52,26 @@ export default function ReminderCard({ onGo }: { onGo: () => void }) {
     onGo();
   };
 
-  if (!mounted || open.length === 0 || Date.now() < snoozedUntil) return null;
+  if (!inline && (!mounted || open.length === 0 || Date.now() < snoozedUntil)) return null;
   const shown = open.slice(0, 3);
   return (
-    <div style={{ position: "fixed", right: 16, bottom: 16, zIndex: 40, background: "#fff", border: "1px solid #dbe7f3", borderRadius: 12, boxShadow: "0 4px 24px rgba(0,0,0,0.16)", padding: "12px 14px", width: "min(360px, 90vw)" }}>
-      <div style={{ fontSize: 14, fontWeight: 600 }}>有 {open.length} 件事等你处理</div>
+    <section aria-label="待人工处理" style={{ ...(inline ? { marginBottom: 12 } : { position: "fixed", right: 16, bottom: 16, zIndex: 40, boxShadow: "0 4px 24px rgba(0,0,0,0.16)", width: "min(360px, 90vw)" }), background: "#fff", border: "1px solid #dbe7f3", borderRadius: 12, padding: "12px 14px" }}>
+      <div style={{ fontSize: 14, fontWeight: 600 }}>{error ? "待定事项读取失败" : !loaded ? "正在读取待人工处理事项…" : open.length ? `有 ${open.length} 件事等你处理` : "暂无待人工处理事项"}</div>
+      {error && <p role="alert">暂不能确认最新状态，下列为上次读取结果。</p>}
       <ul style={{ margin: "8px 0", paddingLeft: 18, fontSize: 13, color: "#333" }}>
         {shown.map((w) => (
           <li key={w.waitingId}>{w.question}</li>
         ))}
       </ul>
       {open.length > shown.length && <div style={{ fontSize: 13, color: "#666", marginBottom: 8 }}>还有 {open.length - shown.length} 项……</div>}
-      <div style={{ display: "flex", gap: 8 }}>
+      {(open.length > 0 || error) && <div style={{ display: "flex", gap: 8 }}>
         <button onClick={go} style={{ border: "1px solid #dbe7f3", borderRadius: 999, padding: "4px 12px", background: "#e8f1fb", color: "#2563eb", cursor: "pointer", fontSize: 13 }}>
           去处理 →
         </button>
-        <button onClick={snooze} style={{ border: "1px solid #dbe7f3", borderRadius: 999, padding: "4px 12px", background: "#fff", cursor: "pointer", fontSize: 13 }}>
+        {!inline && <button onClick={snooze} style={{ border: "1px solid #dbe7f3", borderRadius: 999, padding: "4px 12px", background: "#fff", cursor: "pointer", fontSize: 13 }}>
           稍后再说
-        </button>
-      </div>
-    </div>
+        </button>}
+      </div>}
+    </section>
   );
 }

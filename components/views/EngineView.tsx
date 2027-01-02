@@ -206,7 +206,7 @@ export default function EngineView() {
                         {hb?.status === "online" ? "在线" : hb?.status === "offline" ? "离线" : "无心跳"}
                       </span>
                     </span>
-                    <span className="mono">心跳 {hb?.updatedAt ? new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date(hb.updatedAt)) + " 休斯顿" : "-"}</span>
+                    <span className="mono">心跳 {hb?.updatedAt ? new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date(hb.updatedAt)) : "-"}</span>
                     <span className="mono">最后任务 {status.lastTaskId || "-"}</span>
                   </div>
                   <div className="tr" style={{ gridTemplateColumns: "max-content 1fr" }}>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import MuseHatchSettings from "./MuseHatchSettings";
 import { Settings, Copy, RefreshCw } from "lucide-react";
+import type { MailTracking } from "../../lib/mail-tracking";
 import type { MuseEnvironment, MuseProbe } from "../../lib/muse-environment";
 import { museCommands } from "../../lib/muse-commands";
 import { STAGES } from "../../lib/activity-display";
@@ -136,4 +137,76 @@ export default function SettingsView() {
 
 function WorkSettings(){const [on,setOn]=useState<boolean|null>(null);const [pending,setPending]=useState<string|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");useEffect(()=>{const abort=new AbortController();fetchJson<{enabled:boolean}>("/api/settings/work",abort.signal).then(d=>setOn(d.enabled)).catch(e=>{if(!abort.signal.aborted)setError(String(e));});return ()=>abort.abort();},[]);useEffect(()=>{if(!pending)return;const poller=pollInForeground(async signal=>{try{const {receipt}=await fetchJson<{receipt:{status:string;summary:string}}>(`/api/receipts/${encodeURIComponent(pending)}`,signal);if(signal.aborted)return;if(["rejected","failed"].includes(receipt.status)){setError(receipt.summary);setPending(null);return;}if(["committed","verified"].includes(receipt.status)){const d=await fetchJson<{enabled:boolean}>("/api/settings/work",signal);if(!signal.aborted){setOn(d.enabled);setPending(null);}}}catch{}},2000);return poller.stop;},[pending]);async function save(enabled:boolean){setBusy(true);setError("");try{const {token}=await fetchJson<{token:string}>("/api/console-token",new AbortController().signal);const r=await fetch("/api/settings/work",{method:"POST",headers:{"content-type":"application/json","x-console-token":token},body:JSON.stringify({enabled})});const d=await r.json();if(!r.ok)throw new Error(d.error??"保存失败");setPending(d.taskId);}catch(e){setError(String(e));}finally{setBusy(false);}}return <section style={card}><h3>主动工作</h3><label><input type="checkbox" checked={on===true} disabled={on===null||busy||!!pending} onChange={e=>void save(e.target.checked)}/> 启用主动工作</label>{pending&&<p>等待 Engine 保存</p>}{error&&<p role="alert">{error}</p>}</section>;}
 
-function MailSettings(){const [d,setD]=useState<any>(null);useEffect(()=>{const a=new AbortController();fetchJson<any>("/api/settings/mail",a.signal).then(setD).catch(()=>{});return ()=>a.abort();},[]);return <section style={card}><h3>专用邮箱</h3><p>{d?.account??"未配置"} 最近检查 {d?.lastCheckedAt??"—"} 待处理 {d?.records?.filter((r:any)=>r.status==="pending").length??0}</p></section>;}
+export function MailSettings() {
+  const [saved, setSaved] = useState<MailTracking | null>(null);
+  const [account, setAccount] = useState("");
+  const [provider, setProvider] = useState("gmail");
+  const [pending, setPending] = useState<{taskId:string; account:string; provider:string} | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchJson<MailTracking>("/api/settings/mail", controller.signal).then(d => {
+      if (!controller.signal.aborted) { setSaved(d); setAccount(d.account ?? ""); setProvider(d.provider ?? "gmail"); setError(""); }
+    }).catch(() => { if (!controller.signal.aborted) setError("无法读取邮箱配置，原数据保留"); });
+    return () => controller.abort();
+  }, [reload]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const poller = pollInForeground(async signal => {
+      try {
+        const {receipt} = await fetchJson<{receipt:{status:string;summary?:string;errors?:string[]}}>(`/api/receipts/${encodeURIComponent(pending.taskId)}`, signal);
+        if (signal.aborted) return;
+        if (["rejected","failed"].includes(receipt.status)) { setError(receipt.errors?.join("；") || receipt.summary || "邮箱配置未生效"); setPending(null); return; }
+        if (!["committed","verified"].includes(receipt.status)) return;
+        const d = await fetchJson<MailTracking>("/api/settings/mail", signal);
+        if (signal.aborted) return;
+        setSaved(d); setAccount(d.account ?? ""); setProvider(d.provider ?? "gmail");
+        const matches = (d.account ?? "") === pending.account && (!pending.account || d.provider === pending.provider);
+        setNotice(matches ? "邮箱配置已保存" : "已读取实际配置，期间配置发生变化");
+        setError(""); setPending(null);
+      } catch { /* Until Receipt and readback succeed, keep pending, not saved. */ }
+    }, 2000);
+    return poller.stop;
+  }, [pending]);
+
+  async function save(value: string) {
+    if (!saved || busy || pending) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const requested = value.trim().toLowerCase();
+      const requestedProvider = provider.trim().toLowerCase() || "gmail";
+      const {token} = await fetchJson<{token:string}>("/api/console-token", new AbortController().signal);
+      const response = await fetch("/api/settings/mail", {method:"POST",headers:{"Content-Type":"application/json","x-console-token":token},body:JSON.stringify({account:requested,provider:requestedProvider})});
+      const data = await response.json();
+      if (!response.ok || typeof data.taskId !== "string") throw new Error(data.error ?? "邮箱配置请求失败");
+      setPending({taskId:data.taskId,account:requested,provider:requestedProvider});
+    } catch (e) { setError(e instanceof Error ? e.message : "邮箱配置请求失败"); }
+    finally { setBusy(false); }
+  }
+  const records = saved?.account ? saved.records.filter(r => r.account === saved.account && r.provider === saved.provider) : [];
+  const recent = [...records].sort((a,b) => Date.parse(b.at)-Date.parse(a.at)).slice(0,5);
+  const disabled = !saved || busy || !!pending;
+  return <section style={card} aria-label="专用邮箱">
+    <h3>专用求职邮箱</h3>
+    <p>配置仅用于 Agent 邮件追踪，不代表邮箱已授权或连接；不保存密码。</p>
+    <p>当前配置：{saved ? saved.account ?? "未配置" : "正在读取或读取失败"} · 最近检查 {saved?.lastCheckedAt ?? "—"} · 待处理 {saved ? records.filter(r => r.status === "pending").length : "—"}</p>
+    <form onSubmit={event => { event.preventDefault(); void save(account); }}>
+      <label>求职邮箱<input type="email" required value={account} onChange={e=>setAccount(e.target.value)} disabled={disabled} style={input} /></label>
+      <label>邮箱服务商<input value={provider} onChange={e=>setProvider(e.target.value)} disabled={disabled} style={input} /></label>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:12}}>
+        <button className="btn" disabled={disabled || !account.trim() || (saved?.account === account.trim().toLowerCase() && saved?.provider === provider.trim().toLowerCase())} type="submit">保存邮箱</button>
+        <button className="btn" disabled={disabled || !saved?.account} type="button" onClick={()=>{if(window.confirm("取消专用邮箱配置？已有邮件追踪记录保留。")) void save("");}}>取消配置</button>
+        <button className="btn" disabled={busy || !!pending} type="button" onClick={()=>setReload(n=>n+1)}>刷新</button>
+      </div>
+    </form>
+    {pending && <p role="status">等待 Engine 保存，尚未生效。</p>}
+    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert">{error}</p>}
+    <h4>近期处理记录</h4>
+    {recent.length ? <ul>{recent.map(r=><li key={JSON.stringify([r.provider,r.account,r.messageId])}>{r.at} · {r.category} · {r.status === "processed" ? "已处理" : r.status === "ignored" ? "已忽略" : "待处理"}{r.jobId ? ` · 岗位 ${r.jobId}` : ""}</li>)}</ul> : <p>暂无当前邮箱的处理记录。</p>}
+  </section>;
+}
