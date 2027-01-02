@@ -115,7 +115,7 @@ export default function App({ initial, initialView = "today" }: { initial: FullS
               {snap.today}
             </span>
           </div>
-          {view === "today" && <Dashboard snap={snap} synced={synced} offline={offline} note={note} onJobClick={goJob} onGoActivity={() => goView("activity")} reminder={<ReminderCard inline onGo={() => goView("activity")} />} />}
+          {view === "today" && <Dashboard snap={snap} synced={synced} offline={offline} note={note} onJobClick={goJob} onGoActivity={() => goView("activity")} onGo={goView} reminder={<ReminderCard inline onGo={() => goView("activity")} />} />}
           {(view === "jobs-applications" || view === "jobs" || view === "applications") && (
             <JobsApplicationsView
               key={`${view}:${jobFocus ?? ""}`}

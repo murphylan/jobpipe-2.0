@@ -1,6 +1,8 @@
 "use client";
 
 import ReconciliationNotice from "./ReconciliationNotice";
+import OnboardingSteps from "./OnboardingSteps";
+import type { View } from "./Sidebar";
 
 import { fetchJson, pollInForeground } from "../lib/polling";
 import { useEffect, useState, type ReactNode } from "react";
@@ -21,7 +23,7 @@ export default function Dashboard({
   offline,
   note,
   onJobClick,
-  onGoActivity,
+  onGoActivity, onGo,
   reminder,
 }: {
   snap: FullSnapshot;
@@ -29,7 +31,7 @@ export default function Dashboard({
   offline: boolean;
   note: string;
   onJobClick?: (jobId: string) => void;
-  onGoActivity?: () => void;
+  onGoActivity?: () => void; onGo?: (v: View) => void;
   reminder?: ReactNode;
 }) {
   const [helpOpen, setHelpOpen] = useState<null | "run" | "note">(null);
@@ -121,7 +123,7 @@ export default function Dashboard({
           ⚠️ jobs.json {snap.jobsSource === "corrupt" ? "解析失败" : "缺失"}：Jobs 与存货暂不可信（读到空数组），ledger 不受影响。请先修复 jobs.json 再继续记账。
         </div>
       )}
-      {!prepDone && <section aria-label="快速上手四步引导" style={{background:"#fff",border:"1px solid #dbe7f3",borderRadius:12,padding:16,marginBottom:14}}><h2 style={{margin:"0 0 8px"}}>快速上手</h2><p>按顺序准备即可，引导不是强制门禁，可随时使用下方工作台。</p>{prepSteps.map(s=><div key={s.label} style={{display:"flex",justifyContent:"space-between",gap:12,padding:"6px 0"}}><span>{s.label}<br/><small>{s.hint}</small></span><b>{s.state}</b></div>)}</section>}
+      {!prepDone && onGo && <OnboardingSteps onGo={onGo} />}
       <div className="head">
         <div className="hicon">
           <CircleCheck size={24} strokeWidth={1.6} />

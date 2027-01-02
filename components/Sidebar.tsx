@@ -45,14 +45,13 @@ export default function Sidebar({
           </div>
         )}
       </div>
-      {!collapsed && <div style={{padding:"8px 12px 2px",fontSize:11,color:"#64748b"}}>开始使用</div>}<nav aria-label="主要导航">
-        {ITEMS.map(it => (
+      <nav aria-label="主要导航">{GROUPS.map(g=><div key={g.title}>{!collapsed && <div style={{padding:"8px 12px 2px",fontSize:11,color:"#64748b"}}>{g.title}</div>}{g.items.map(it => (
           <button key={it.id} className={`nav${view === it.id ? " on" : ""}`} onClick={() => onView(it.id)} title={it.label} aria-label={it.label} aria-current={view === it.id ? "page" : undefined}>
             {it.icon}{!collapsed && it.label}
             {!collapsed && badges[it.id] ? <span className="badge">{badges[it.id]}</span> : null}
             {collapsed && badges[it.id] ? <span className="cbadge">{badges[it.id]}</span> : null}
           </button>
-        ))}
+        ))}</div>)}
       </nav>
       <details className="secondary-nav" open={SECONDARY.some(it => it.id === view) || undefined}>
         <summary title="其他功能" aria-label="其他功能">{collapsed ? "···" : "其他功能"}</summary>
