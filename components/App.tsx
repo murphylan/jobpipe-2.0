@@ -103,7 +103,7 @@ export default function App({ initial, initialView = "today" }: { initial: FullS
             </span>
             <span className="pill date">
               <i className="dot" />
-              {snap.today} · 休斯顿
+              {snap.today}
             </span>
           </div>
           {view === "today" && <Dashboard snap={snap} synced={synced} offline={offline} note={note} onJobClick={goJob} onGoActivity={() => goView("activity")} />}
