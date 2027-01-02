@@ -1,3 +1,4 @@
+import { consoleWriteDenied } from "../../../lib/console-protection.ts";
 import { isObject } from "../../../lib/engine/envelope.ts";
 import { dataRoot } from "../../../lib/data-root.ts";
 import { writeDeletion } from "../../../lib/engine/console";
@@ -13,6 +14,8 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request) {
   const baseDir = dataRoot();
+  const denied = consoleWriteDenied(req, baseDir);
+  if (denied) return denied;
   let body: unknown;
   try {
     body = await req.json();

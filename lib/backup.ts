@@ -1,5 +1,6 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { atomicWriteFileSync } from "./engine/storage.ts";
 
 /**
  * 写 data/ 下文件之前，按 20-write-rules.md 规则 8 逐个平铺备份：
@@ -29,16 +30,19 @@ export function backupData(baseDir: string = process.cwd(), files: string[] = []
   const dataDir = path.join(baseDir, "data");
   if (!existsSync(dataDir)) return "";
   const bakDir = path.join(dataDir, ".bak");
-  mkdirSync(bakDir, { recursive: true });
+  mkdirSync(bakDir, { recursive: true, mode: 0o700 });
+  if (lstatSync(bakDir).isSymbolicLink()) throw new Error("unsafe backup directory");
   const stamp = chicagoStamp();
   const targets = files.length
     ? files
-    : readdirSync(dataDir).filter((f) => f !== ".bak" && statSync(path.join(dataDir, f)).isFile());
+    : readdirSync(dataDir).filter((f) => !f.startsWith(".") && lstatSync(path.join(dataDir, f)).isFile());
   for (const rel of targets) {
+    if (path.isAbsolute(rel) || rel.split(/[\\/]/).some(part=>!part || part===".." || part.startsWith(".")) || /(?:credential|\.env|token|cookie|password|\.pem$|\.key$)/i.test(rel)) continue;
     const src = path.join(dataDir, rel);
-    if (!existsSync(src) || !statSync(src).isFile()) continue;
-    const flat = rel.replace(/\//g, "-");
-    copyFileSync(src, path.join(bakDir, `${flat}.bak-${stamp}-${task}`));
+    if (!existsSync(src)) continue;
+    if (!lstatSync(src).isFile() || lstatSync(src).isSymbolicLink()) throw new Error("unsafe backup source");
+    const flat = rel.replace(/[\\/]/g, "-");
+    atomicWriteFileSync(path.join(bakDir, `${flat}.bak-${stamp}-${task}`),readFileSync(src));
   }
   return bakDir;
 }

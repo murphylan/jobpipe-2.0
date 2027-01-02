@@ -13,6 +13,7 @@ export function resolveResumeFile(baseDir: string, requested: string | null): Re
     requested.includes("..") ||
     requested.includes("/") ||
     requested.includes("\\") ||
+    /[\x00-\x1f:]/.test(requested) ||
     !requested.endsWith(".pdf")
   ) {
     return { ok: false, reason: "invalid" };
@@ -20,6 +21,10 @@ export function resolveResumeFile(baseDir: string, requested: string | null): Re
   const dir = path.join(baseDir, "data/resume-files");
   const file = path.join(dir, path.basename(requested));
   if (!file.startsWith(dir + path.sep)) return { ok: false, reason: "invalid" };
-  if (!fs.existsSync(file)) return { ok: false, reason: "not-found" };
-  return { ok: true, file };
+  try {
+    if (fs.lstatSync(dir).isSymbolicLink() || fs.lstatSync(path.dirname(dir)).isSymbolicLink()) return {ok:false,reason:"invalid"};
+    const stat=fs.lstatSync(file);
+    if (!stat.isFile() || stat.isSymbolicLink() || path.dirname(fs.realpathSync(file)) !== fs.realpathSync(dir)) return {ok:false,reason:"invalid"};
+    return {ok:true,file};
+  } catch (error) { return {ok:false,reason:(error as NodeJS.ErrnoException).code==="ENOENT"?"not-found":"invalid"}; }
 }

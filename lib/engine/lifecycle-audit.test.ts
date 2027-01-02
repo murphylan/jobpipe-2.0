@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, wr
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getConsoleToken } from "../console-protection";
 import { POST as knowledgePost } from "../../app/api/knowledge/route";
 import { loadFullSnapshotData } from "../datafiles";
 import { listActivity } from "./console";
@@ -94,8 +95,8 @@ describe("Batch 1 findings (Batch 2 repaired assertions; remaining defects expli
   it("A06 repaired: knowledge POST only queues an inbox event", async () => {
     const base = fixture();
     process.env.PIPELINE_DIR = base;
-    const res = await knowledgePost(new Request("http://fixture/api/knowledge", {
-      method: "POST", body: JSON.stringify({ title: "Fixture", body: "Audit only" }),
+    const res = await knowledgePost(new Request("http://localhost/api/knowledge", {
+      method: "POST", headers:{host:"localhost","x-console-token":getConsoleToken(base)}, body: JSON.stringify({ title: "Fixture", body: "Audit only" }),
     }));
     expect(res.status).toBe(202);
     expect(existsSync(path.join(base, "data/knowledge.json"))).toBe(false);

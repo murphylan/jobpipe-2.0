@@ -30,7 +30,7 @@ it("serves fictional business data from the production Web build over localhost 
   expect(processInboxOnce(base, { nowMs: Date.now() + 2000 })[0].outcome).toBe("committed");
   const port = 18787 + Math.floor(Math.random() * 500);
   const vinext = path.join(appRoot, "node_modules/vinext/dist/cli.js");
-  const child = spawn(process.execPath, [vinext, "start", "--port", String(port)], {
+  const child = spawn(process.execPath, [vinext, "start", "--hostname", "127.0.0.1", "--port", String(port)], {
     cwd: appRoot,
     env: { ...process.env, PIPELINE_DIR: base, PORT: String(port) },
     stdio: ["ignore", "pipe", "pipe"],
@@ -48,6 +48,10 @@ it("serves fictional business data from the production Web build over localhost 
       await new Promise(resolve => setTimeout(resolve, 500));
     }
     expect(body, output.slice(-500)).toContain("Web虚构公司");
+    for(const route of ["/jobs","/profile","/api/pipeline","/api/console-token","/api/resume-file?path=private.pdf"]) {
+      const response=await fetch(`http://127.0.0.1:${port}${route}`,{headers:{"Sec-Fetch-Site":"cross-site",Origin:"http://example.test"}});
+      expect(response.status,route).toBe(403);expect(await response.text()).not.toContain("Web虚构公司");
+    }
     for (const [route, heading] of [["/jobs","岗位"],["/applications","申请"],["/profile","个人资料"],["/jobs-applications","Jobs & Applications"]] as const) {
       const response = await fetch(`http://127.0.0.1:${port}${route}`);
       expect(response.status, route).toBe(200);
