@@ -58,7 +58,7 @@ export function sortJobsByTimeDesc(jobs: Job[]): Job[] {
  * Jobs with different URLs are NOT considered duplicates even if company+role match.
  * Returns groups of duplicates (each group has 2+ jobs). Used by Discovery to avoid re-adding.
  */
-const TRACKING_PARAMS = new Set(["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","fbclid","msclkid","ref","source","trackingid","trk"]);
+const TRACKING_PARAMS = new Set(["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","fbclid","msclkid","trackingid","trk"]);
 export function normalizeJobUrl(raw: string): string {
   try { const u = new URL(raw); u.hash = ""; for (const k of [...u.searchParams.keys()]) if (TRACKING_PARAMS.has(k.toLowerCase())) u.searchParams.delete(k); return u.toString(); } catch { return raw; }
 }
@@ -93,7 +93,7 @@ export function findDuplicateJobs(jobs: Job[]): Job[][] {
  */
 export function applyScreeningUpdate(
   job: Job,
-  update: Partial<Job>
+  update: Partial<Pick<Job, "matchPoints" | "redFlags" | "conclusion" | "status" | "salaryAnswer" | "goalId" | "matchScore" | "mustHaveJudgment" | "skillGaps" | "unknowns" | "validity" | "validityCheckedAt">>
 ): Job {
   const protected_ = job.status === "approved" || job.status === "applied";
   if (protected_) {
