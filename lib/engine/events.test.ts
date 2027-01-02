@@ -4,6 +4,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { processInboxOnce } from "./daemon";
 import { applyDiscovered, applyFollowupReceived, type GenericChangeSet } from "./events";
+import { derive, parseLedger, OFFER_DECISION_ACTION } from "../ledger";
+import { publishEvent } from "../agent/publish";
+import { readMailTracking } from "../mail-tracking";
 
 const temps: string[] = [];
 afterEach(() => {
@@ -97,4 +100,64 @@ describe("engine stage 3 events (temp dirs only)", () => {
     expect(existsSync(path.join(base, "data", "receipts", "disc-001.json"))).toBe(true);
     expect(existsSync(path.join(base, "data", "processed", "disc-001.json"))).toBe(true);
   });
+});
+
+describe("recruitment result details", () => {
+  it("merges interview rounds and offer terms and requires a user decision before clearing the Offer reminder", () => {
+    const base = fixture();
+    const appFile = path.join(base, "data", "applications.json");
+    const ledgerFile = path.join(base, "data", "mirror", "ledger.csv");
+    const app = () => JSON.parse(readFileSync(appFile, "utf8")).applications[0];
+    const employer = { kind: "employer-message", text: "Fictional recruitment update" };
+    const follow = (taskId: string, payload: Record<string, unknown>, approved = false) => applyFollowupReceived(base, {
+      taskId, event: "FOLLOWUP_RECEIVED", createdAt: "2026-11-01T10:00:00Z",
+      payload: { ledgerRowId: "6", ...payload },
+      evidence: approved ? [employer, { kind: "user-approval", text: "User confirmed decision" }] : [employer],
+    });
+    expect(follow("round-one", {stage:"interview",interviews:[{id:"r1",round:"Screen",at:"2026-11-05T12:00:00Z",status:"scheduled"}]}).ok).toBe(true);
+    expect(follow("round-two", {stage:"interview",interviews:[{id:"r2",round:"Panel",at:"2026-11-06T12:00:00Z",status:"scheduled"}]}).ok).toBe(true);
+    expect(follow("round-one-update", {stage:"interview",interviews:[{id:"r1",status:"completed",result:"Completed"}]}).ok).toBe(true);
+    expect(app().interviews).toHaveLength(2);
+    expect(app().interviews[0]).toMatchObject({id:"r1",round:"Screen",status:"completed"});
+    expect(app().interviewAt).toBe("2026-11-06T12:00:00Z");
+    expect(follow("offer-one",{stage:"offer",offer:{salary:100000,currency:"USD",period:"year",decisionDeadline:"2026-11-10",decision:"pending"}}).ok).toBe(true);
+    expect(follow("offer-terms",{stage:"offer",offer:{terms:"Fictional terms"}}).ok).toBe(true);
+    expect(app().offer).toMatchObject({salary:100000,currency:"USD",terms:"Fictional terms",decisionDeadline:"2026-11-10"});
+    expect(derive(parseLedger(readFileSync(ledgerFile,"utf8")),"2026-11-10").some(f=>f.text.includes(OFFER_DECISION_ACTION))).toBe(true);
+    const before = readFileSync(appFile,"utf8");
+    expect(follow("offer-unauthorized",{stage:"offer",offer:{decision:"accepted"}}).ok).toBe(false);
+    expect(readFileSync(appFile,"utf8")).toBe(before);
+    expect(follow("offer-accepted",{stage:"offer",offer:{decision:"accepted"}},true).ok).toBe(true);
+    expect(app().offer.decision).toBe("accepted");
+    expect(app().nextAction).toBeNull();
+    expect(derive(parseLedger(readFileSync(ledgerFile,"utf8")),"2026-11-10").some(f=>f.text.includes(OFFER_DECISION_ACTION))).toBe(false);
+  });
+
+  it("tracks a fictional rejection email through a real business receipt without downgrading processed on rediscovery", () => {
+    const base = fixture();
+    const send = (taskId:string,event:string,payload:unknown,evidence?:unknown) => {
+      publishEvent(base,{taskId,event,payload,...(evidence?{evidence}:{})});
+      utimesSync(path.join(base,"data","inbox",taskId+".json"),new Date(0),new Date(0));
+      return processInboxOnce(base)[0]?.outcome;
+    };
+    const account="fictional@example.com",provider="gmail",at=new Date().toISOString();
+    expect(readMailTracking(base).records).toEqual([]);
+    expect(send("email-config","MAIL_TRACKING_CHANGED",{action:"configure",account,provider})).toBe("committed");
+    expect(send("email-check","MAIL_TRACKING_CHANGED",{action:"checked",account,provider,lastCheckedAt:at})).toBe("committed");
+    const record={account,provider,messageId:"fictional-id",at,category:"rejection",status:"pending",jobId:"test-job",ledgerRowId:"6",receiptRef:"email-followup"};
+    expect(send("email-pending","MAIL_TRACKING_CHANGED",{action:"record",record})).toBe("committed");
+    expect(send("email-repeat","MAIL_TRACKING_CHANGED",{action:"record",record})).toBe("committed");
+    expect(readMailTracking(base).records).toHaveLength(1);
+    expect(send("email-too-early","MAIL_TRACKING_CHANGED",{action:"record",record:{...record,status:"processed"}})).toBe("rejected");
+    expect(readMailTracking(base).records[0].status).toBe("pending");
+    expect(send("email-followup","FOLLOWUP_RECEIVED",{ledgerRowId:"6",stage:"rejected",rejectionReason:"Position filled",communications:[{at,source:"email",summary:"Fictional rejection"}]},[{kind:"employer-message",text:"Fictional rejection: position filled"}])).toBe("committed");
+    expect(send("email-done","MAIL_TRACKING_CHANGED",{action:"record",record:{...record,status:"processed"}})).toBe("committed");
+    expect(send("email-late","MAIL_TRACKING_CHANGED",{action:"record",record})).toBe("committed");
+    expect(readMailTracking(base).records).toHaveLength(1);
+    expect(readMailTracking(base).records[0].status).toBe("processed");
+    expect(readMailTracking(base).lastCheckedAt).toBe(at);
+    const app=JSON.parse(readFileSync(path.join(base,"data","applications.json"),"utf8")).applications[0];
+    expect(app).toMatchObject({stage:"rejected",rejectionReason:"Position filled"});
+    expect(app.communications).toHaveLength(1);
+  }, 30000);
 });

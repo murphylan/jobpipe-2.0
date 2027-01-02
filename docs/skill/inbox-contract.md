@@ -108,4 +108,5 @@ Activity 的“最近业务处理”来自真实 committed Run + Receipt，只�
 
 MAIL_TRACKING_CHANGED: 专用邮箱配置/邮件记录，provider+account+messageId 去重，仅 committed/verified 标记 processed，不保存正文/密码/验证码。
 
-FOLLOWUP_RECEIVED 可带 interviews/offer/rejectionReason/communications 局部更新；Offer 决定须用户确认。
+FOLLOWUP_RECEIVED 可选字段：`interviews: [{id:"round-1",at:"2027-01-10T15:00:00Z",round:"技术面试",status:"scheduled"}]`（按 id 局部更新，status: scheduled/completed/cancelled）；`offer:{salary:100000,currency:"USD",period:"year",decisionDeadline:"2027-01-15",decision:"pending"}`（局部更新）；`rejectionReason` 仅明确反馈；`communications:[{at:"2027-01-02T16:00:00Z",source:"email",summary:"招聘方邀请面试"}]`。Offer accepted/declined 必须附真实 user-approval 及原招聘证据，只记决定，不代替用户接受或签约。
+邮件跟进：先写 MAIL_TRACKING_CHANGED action=record，pending 且 receiptRef 为计划中的业务 taskId；业务事件提交后核查 committed/verified Receipt，再将同邮件改 processed。已入账的申请不再重复提交。邮箱未配置或失败不阻塞其他业务。

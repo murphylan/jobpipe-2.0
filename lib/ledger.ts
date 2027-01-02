@@ -8,6 +8,7 @@ export type Flag = { level: "error" | "warn" | "todo"; text: string; id?: string
 // Same definitions as scripts/funnel.py (skill). Change both together.
 export const REPLIED = new Set(["replied", "screen", "interview", "offer", "rejected_after_contact"]);
 export const INTERVIEW = new Set(["interview", "offer"]);
+export const OFFER_DECISION_ACTION = "Offer 决策待确认";
 export const STATUSES = ["confirmed", "platform_flag", "incomplete"];
 export const CAPS: Record<string, number> = { LinkedIn: 15, Indeed: 20 }; // playbook.md section 4 (adjustable)
 
@@ -82,6 +83,8 @@ export function derive(rows: Row[], today: string): Flag[] {
       if (age >= 7 && age < 14) out.push({ level: "todo", id: r.id, text: `${label(r)}: day-7 follow-up due (draft only, send after approval)` });
       else if (age >= 14 && age < 21) out.push({ level: "todo", id: r.id, text: `${label(r)}: day-14 follow-up due (last one)` });
     }
+    if (r.stage === "offer" && r.submission_status === "confirmed" && r.next_action === OFFER_DECISION_ACTION && r.next_action_date && r.next_action_date <= today)
+      out.push({ level: "todo", id: r.id, text: `${label(r)}: ${OFFER_DECISION_ACTION} (due ${r.next_action_date})` });
     if (r.next_action && r.next_action_date && r.next_action_date <= today && r.submission_status === "confirmed" && !["rejected", "rejected_after_contact", "withdrawn", "ghosted", "offer"].includes(r.stage) && !/follow-up/i.test(r.next_action))
       out.push({ level: "todo", id: r.id, text: `${label(r)}: ${r.next_action} (due ${r.next_action_date})` });
   }

@@ -112,6 +112,17 @@ export default function JobsApplicationsView({ jobs, apps, ledger, daily, target
     return { total, replied, interviews, offers };
   }, [apps]);
 
+  const rejectionStats = useMemo(() => {
+    const rejected = apps.filter(a => a.stage === "rejected" || a.stage === "rejected_after_contact");
+    const reasons = new Map<string, number>();
+    let unknown = 0;
+    for (const a of rejected) {
+      const reason = a.rejectionReason?.trim();
+      if (!reason) unknown++;
+      else reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+    }
+    return { total: rejected.length, unknown, reasons: [...reasons.entries()].sort((a, b) => b[1] - a[1]) };
+  }, [apps]);
   const dates = useMemo(() => Object.keys(daily.days).sort().slice(-7), [daily]);
   const max = Math.max(1, ...dates.map((d) => Math.max(targets.targets[d] ?? 20, daily.days[d].apply)));
   const histRows = useMemo(() => [...dates].reverse().map((d) => {
@@ -154,6 +165,11 @@ export default function JobsApplicationsView({ jobs, apps, ledger, daily, target
             );
           })}
       </div>
+      {rejectionStats.total > 0 && <section style={{ marginBottom: 12, background: "#fff", border: "1px solid #dbe7f3", borderRadius: 12, padding: 12 }}>
+        <b>拒绝反馈（{rejectionStats.total}）</b>
+        <p style={{ fontSize: 13 }}>已知原因 {rejectionStats.total - rejectionStats.unknown} · 未知 {rejectionStats.unknown}</p>
+        {rejectionStats.reasons.map(([reason,count]) => <div key={reason} style={{ fontSize: 13 }}>{reason} · {count}</div>)}
+      </section>}
       <section id="funnel" style={{ marginBottom: 12 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
           <span style={{ fontSize: 11, letterSpacing: "0.08em", color: "#64748b", fontWeight: 500 }}>FUNNEL · CONFIRMED ONLY</span>
