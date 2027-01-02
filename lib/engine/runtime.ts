@@ -110,19 +110,26 @@ export async function startRuntime(base: string, opts: StartOptions = {}): Promi
   if (!(await portFree(port))) throw new Error(`port ${port} is already in use; refusing to start`);
   const daemon = runDaemonLoop(base, { handleSignals: false });
   const lock = readLock(base);
+  if (!lock || lock.pid !== process.pid || !lock.token) { try { daemon.stop(); } catch { /* report ownership failure */ } throw new Error("engine lock ownership could not be verified; refusing to start web"); }
   const instanceId = randomUUID();
-  const record: RuntimeRecord = { instanceId, pid: process.pid, lockToken: lock?.token ?? "", webPid: null, port, startedAt: new Date().toISOString(), phase: "starting" };
+  const record: RuntimeRecord = { instanceId, pid: process.pid, lockToken: lock.token, webPid: null, port, startedAt: new Date().toISOString(), phase: "starting" };
   let web: ChildProcess | null = null;
   let webError: Error | null = null as Error | null;
   let cancelled = false;
   let stopping: Promise<void> | null = null;
   let resolveStopped!: () => void;
-  const stopped = new Promise<void>(r => { resolveStopped = r; });
+  let rejectStopped!: (error: Error) => void;
+  const stopped = new Promise<void>((resolve, reject) => { resolveStopped = resolve; rejectStopped = reject; });
+  stopped.catch(() => {});
+  let terminal: Error | null = null;
+  let cleanupLifecycle: () => void = () => {};
+  const ownsLock = () => { const current = readLock(base); return current?.pid === process.pid && current.token === record.lockToken; };
   const stop = (): Promise<void> => {
+    if (terminal) return Promise.reject(terminal);
     if (stopping) return stopping;
     cancelled = true;
     stopping = (async () => {
-      try { record.phase = "stopping"; writeRecord(base, record); } catch { /* record write must not block cleanup */ }
+      if (ownsLock()) { try { record.phase = "stopping"; writeRecord(base, record); } catch { /* record write must not block cleanup */ } }
       if (web && web.exitCode === null && web.signalCode === null) {
         const child = web;
         const budget = opts.stopTimeoutMs ?? 8000;
@@ -136,19 +143,26 @@ export async function startRuntime(base: string, opts: StartOptions = {}): Promi
           try { child.kill("SIGTERM"); } catch { /* exit/deadline decides; never assume stopped */ }
         });
       }
-      // Clean own record/request while still holding the engine lock.
-      if (readRuntimeRecord(base)?.instanceId === instanceId) rmSync(recordPath(base), { force: true });
-      rmSync(stopPath(base, instanceId), { force: true });
+      // Clean own record/request only while still holding the engine lock.
+      if (ownsLock()) {
+        if (readRuntimeRecord(base)?.instanceId === instanceId) rmSync(recordPath(base), { force: true });
+        rmSync(stopPath(base, instanceId), { force: true });
+      }
       daemon.stop();
       resolveStopped();
     })().catch(error => {
-      stopping = null;
-      try {
-        const currentLock = readLock(base);
-        if (currentLock?.pid === process.pid && currentLock.token === record.lockToken && readRuntimeRecord(base)?.instanceId === instanceId) {
-          record.phase = "degraded"; writeRecord(base, record);
-        }
-      } catch { /* keep original error */ }
+      if (ownsLock()) {
+        // Web has not exited and this instance still holds the lock: retryable.
+        stopping = null;
+        try {
+          if (readRuntimeRecord(base)?.instanceId === instanceId) { record.phase = "degraded"; writeRecord(base, record); }
+        } catch { /* keep original error */ }
+      } else {
+        // Engine terminated or lock lost: finalize this launcher lifecycle.
+        terminal = error instanceof Error ? error : new Error(String(error));
+        cleanupLifecycle();
+        rejectStopped(terminal);
+      }
       throw error;
     });
     return stopping;
@@ -167,7 +181,8 @@ export async function startRuntime(base: string, opts: StartOptions = {}): Promi
   }, 500);
   const onSignal = () => { void stop().catch(() => {}); };
   process.on("SIGINT", onSignal); process.on("SIGTERM", onSignal);
-  void stopped.then(() => { clearInterval(poll); process.off("SIGINT", onSignal); process.off("SIGTERM", onSignal); });
+  cleanupLifecycle = () => { clearInterval(poll); process.off("SIGINT", onSignal); process.off("SIGTERM", onSignal); };
+  void stopped.then(cleanupLifecycle, cleanupLifecycle);
   try {
     writeRecord(base, record);
     web = spawn(process.execPath, args, { cwd: root, shell: false, stdio: "ignore", env: { ...process.env, PIPELINE_DIR: base, JOBPIPE_INSTANCE_ID: instanceId, JOBPIPE_WEB_PORT: String(port) } });
@@ -211,7 +226,7 @@ export async function runtimeStatus(base: string): Promise<RuntimeStatus> {
   const engineAlive = lock !== null && pidAlive(lock.pid);
   if (!record && !engineAlive) {
     if (!(await portFree(port))) return { ...baseStatus, state: "Degraded", detail: `port ${port} occupied by an unmanaged process; identity unconfirmed` };
-    if (heartbeat.rawStatus === "error" || heartbeat.status === "online") return { ...baseStatus, state: "Degraded", detail: "heartbeat evidence remains without a trusted runtime record" };
+    if (heartbeat.rawStatus === "error" || heartbeat.rawStatus === "running" || heartbeat.status === "online" || heartbeat.error) return { ...baseStatus, state: "Degraded", detail: "heartbeat evidence remains without a trusted runtime record" };
     return { ...baseStatus, state: "Stopped", detail: "no running instance" };
   }
   if (!record || !lock || !engineAlive || lock.pid !== record.pid || lock.token !== record.lockToken)

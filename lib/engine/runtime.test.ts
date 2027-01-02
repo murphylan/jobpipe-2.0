@@ -8,6 +8,7 @@ vi.mock("./storage", async importOriginal => {
   const actual = await importOriginal<typeof import("./storage")>();
   return { ...actual, atomicWriteFileSync: (file: string, data: string) => {
     if ((globalThis as any).__failRuntimeWrite && file.endsWith("runtime.json")) throw new Error("injected runtime write failure");
+    if ((globalThis as any).__failIdleHeartbeat && file.endsWith("heartbeat.json") && data.includes('"idle"')) throw new Error("injected idle heartbeat failure");
     return actual.atomicWriteFileSync(file, data);
   } };
 });
@@ -206,4 +207,23 @@ it("keeps lock when web stop times out and allows explicit retry", async () => {
   await new Promise(r => setTimeout(r, 500));
   await h.stop(); await h.stopped;
   expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(false);
+}, 30000);
+
+
+it("finalizes lifecycle after idle heartbeat failure and never touches the next instance", async () => {
+  const base = workspace(); const old = await start(base);
+  (globalThis as any).__failIdleHeartbeat = true;
+  try {
+    await expect(old.stop()).rejects.toThrow(/idle heartbeat/);
+    await expect(old.stopped).rejects.toThrow(/idle heartbeat/);
+  } finally { (globalThis as any).__failIdleHeartbeat = false; }
+  expect(existsSync(path.join(base, "data/.engine.lock"))).toBe(false);
+  const next = await start(base);
+  const recordBefore = readFileSync(path.join(base, "data/engine/runtime.json"), "utf8");
+  const lockBefore = readFileSync(path.join(base, "data/.engine.lock"), "utf8");
+  await expect(old.stop()).rejects.toThrow(/idle heartbeat/);
+  expect(readFileSync(path.join(base, "data/engine/runtime.json"), "utf8")).toBe(recordBefore);
+  expect(readFileSync(path.join(base, "data/.engine.lock"), "utf8")).toBe(lockBefore);
+  expect((await runtimeStatus(base)).state).toBe("Running");
+  await stopRuntime(base); await next.stopped;
 }, 30000);
