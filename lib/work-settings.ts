@@ -1,0 +1,1 @@
+import {existsSync,readFileSync} from "node:fs";import path from "node:path";export function readWorkSettings(base:string){const f=path.join(base,"data/work-settings.json");if(!existsSync(f))return{version:0,enabled:false,updatedAt:null as string|null};const d=JSON.parse(readFileSync(f,"utf8"));return{version:d.version??0,enabled:d.enabled===true,updatedAt:d.updatedAt??null};}

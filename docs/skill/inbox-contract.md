@@ -103,3 +103,5 @@ Activity 的“最近业务处理”来自真实 committed Run + Receipt，只�
 授权：AUTHORIZATION_CHANGED（高审批）登记/撤销 authorizations.json；批量/条件授权范围内 Agent 自主投递，单岗阻塞记录 AGENT_WAITING 并继续其他岗位；用户要求停止后不再发起新投递，收到 committed Receipt 后才实际提交。
 
 自主表单：优先 Profile/Knowledge/简历/Quirks/已有答复，同类集中询问；有效授权内不重复逐岗审批；未知关键事实需确认。注册登录优先受授权浏览器/邮箱/凭证，秘密不入 JobPipe；需本人验证记 AGENT_WAITING 继续其他岗位，恢复后核实页面/授权/历史避免重复提交。
+
+主动工作：固定指令「继续求职工作」；暂停只停新主动工作，不停 Engine/授权/手动；恢复先查 Receipt/Attempt/waiting，不凭超时重投。原生唤醒未验证。
