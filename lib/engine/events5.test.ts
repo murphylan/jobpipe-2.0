@@ -151,3 +151,28 @@ describe("PLAN_RECORDED (temp dirs only)", () => {
     expect(planHashOf({ ...input, fields: [{ ...input.fields[0], plannedValue: "b@example.com" }] })).not.toBe(planHashOf(input));
   });
 });
+
+it.each([{archived:true},{expiresAt:"2000-01-01T00:00:00Z"},{sourceType:"agent"},{verified:false}])("unusable knowledge cannot approve a key answer: %j", patch => {
+  const base=fixture(), file=path.join(base,"data/knowledge.json");
+  const data=JSON.parse(readFileSync(file,"utf8")); Object.assign(data.entries[0],patch);writeFileSync(file,JSON.stringify(data));
+  expect(applyPlanRecorded(base,planCs("invalid-knowledge")).ok).toBe(true);
+  expect(readPlans(base).plans[0].status).toBe("recorded");
+  expect(readPlans(base).plans[0].blockers.join(" ")).toContain("sponsorship");
+});
+it("archived quirk cannot supply a key answer", () => {
+ const base=fixture(), file=path.join(base,"data/quirks.json");
+ const data=JSON.parse(readFileSync(file,"utf8"));data.quirks[0].archived=true;writeFileSync(file,JSON.stringify(data));
+ const fields=[{fieldKey:"education",pageLabel:"Education",plannedValue:"No",valueKind:"enum",source:{kind:"quirk",ref:"q-school"},key:true}];
+ expect(applyPlanRecorded(base,planCs("archived-quirk",{fields})).ok).toBe(true);
+ expect(readPlans(base).plans[0].status).toBe("recorded");
+});
+
+it("corrupt knowledge blocks only a dependent key answer, not an independent profile-based plan", () => {
+ const base=fixture();writeFileSync(path.join(base,"data/knowledge.json"),"broken");
+ expect(applyPlanRecorded(base,planCs("corrupt-knowledge")).ok).toBe(true);
+ expect(readPlans(base).plans[0].status).toBe("recorded");
+ const fields=[{fieldKey:"email",pageLabel:"Email",plannedValue:"a@example.com",valueKind:"text",source:{kind:"profile",ref:"profile.email"},key:true}];
+ expect(applyPlanRecorded(base,planCs("profile-only",{planId:"plan-run-1-v2",planVersion:2,fields})).ok).toBe(true);
+ expect(readPlans(base).plans.at(-1)!.status).toBe("approved");
+ expect(readFileSync(path.join(base,"data/knowledge.json"),"utf8")).toBe("broken");
+});

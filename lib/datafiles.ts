@@ -79,7 +79,7 @@ export function readSkillDocs(baseDir: string): SkillDoc[] {
 export type JobsFile = { version: number; updatedAt: string; jobs: Job[] };
 export type ResumeVersion = { version: string; jobId: string; file: string | null; createdAt: string; note: string; fileExists?: boolean; baseVersion?: string };
 export type ResumeVersionsFile = { version: number; updatedAt: string; versions: ResumeVersion[]; selected: Record<string, string> };
-export type Quirk = { id: string; trigger: string; action: string; source: string; version: number; updatedAt: string };
+export type Quirk = { id: string; trigger: string; action: string; source: string; version: number; updatedAt: string; archived?: boolean; archivedAt?: string };
 export type QuirksFile = { version: number; updatedAt: string; quirks: Quirk[] };
 export type AppStage = "todo" | "applied" | "replied" | "screen" | "interview" | "offer" | "rejected" | "rejected_after_contact" | "withdrawn" | "ghosted";
 /** 终态：不再产生跟进提醒 */

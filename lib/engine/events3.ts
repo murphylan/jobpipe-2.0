@@ -116,8 +116,11 @@ export function applyQuirkLearned(baseDir: string, cs: GenericChangeSet): EventR
   const stamp = cs.createdAt;
   const trigger = cs.payload.trigger;
   const action = cs.payload.action;
-  if (typeof trigger !== "string" || trigger === "") return { ok: false, errors: ["E_SCHEMA: payload.trigger missing"] };
-  if (typeof action !== "string" || action === "") return { ok: false, errors: ["E_SCHEMA: payload.action missing"] };
+  const archiveId = cs.payload.archiveId;
+  const archiving = archiveId !== undefined;
+  if (archiving && (typeof archiveId !== "string" || !archiveId || typeof cs.payload.archived !== "boolean")) return { ok: false, errors: ["E_SCHEMA: invalid quirk archive request"] };
+  if (!archiving && (typeof trigger !== "string" || trigger === "")) return { ok: false, errors: ["E_SCHEMA: payload.trigger missing"] };
+  if (!archiving && (typeof action !== "string" || action === "")) return { ok: false, errors: ["E_SCHEMA: payload.action missing"] };
   let summary = "";
   const result = commitFiles(baseDir, cs.taskId, ["quirks.json", "changelog.json"], () => {
     const quirksPath = path.join(baseDir, "data", "quirks.json");
@@ -126,19 +129,27 @@ export function applyQuirkLearned(baseDir: string, cs: GenericChangeSet): EventR
       : { success: true, data: { quirks: [], version: 0, updatedAt: "" } } as const;
     if (!parsed.success) throw new Error("quirks.json: invalid");
     const quirksData = parsed.data as { quirks: Record<string, unknown>[]; version: number };
-    const id = typeof cs.payload.id === "string" && cs.payload.id !== ""
+    const id = archiving ? archiveId as string : typeof cs.payload.id === "string" && cs.payload.id !== ""
       ? cs.payload.id
       : `quirk-${stamp.slice(0, 10)}-${quirksData.quirks.length + 1}`;
-    if (quirksData.quirks.some((q) => q.id === id))
-      throw new Error(`E_DUPLICATE: quirk ${id} already exists`);
-    quirksData.quirks.push({
-      id,
-      trigger,
-      action,
-      source: typeof cs.payload.source === "string" ? cs.payload.source : cs.taskId,
-      version: 1,
-      updatedAt: stamp,
-    });
+    if (archiving) {
+      const existing = quirksData.quirks.find(q => q.id === id);
+      if (!existing) throw new Error("E_GUARD: quirk not found");
+      existing.archived = cs.payload.archived;
+      if (existing.archived) existing.archivedAt = stamp; else delete existing.archivedAt;
+      existing.updatedAt = stamp;
+      existing.version = Number(existing.version) + 1;
+    } else {
+      if (quirksData.quirks.some(q => q.id === id)) throw new Error(`E_DUPLICATE: quirk ${id} already exists`);
+      quirksData.quirks.push({
+        id,
+        trigger,
+        action,
+        source: typeof cs.payload.source === "string" ? cs.payload.source : cs.taskId,
+        version: 1,
+        updatedAt: stamp,
+      });
+    }
     writeFileSync(quirksPath, canonicalJson({ ...quirksData, version: quirksData.version + 1, updatedAt: stamp }), "utf-8");
     const changelogPath = path.join(baseDir, "data", "changelog.json");
     const changelogParsed = existsSync(changelogPath)
@@ -146,7 +157,7 @@ export function applyQuirkLearned(baseDir: string, cs: GenericChangeSet): EventR
       : { success: true, data: { entries: [], version: 0, updatedAt: "" } } as const;
     if (!changelogParsed.success) throw new Error("changelog.json: invalid");
     const changelogData = changelogParsed.data as { entries: Record<string, unknown>[]; version: number };
-    changelogData.entries.push({ at: stamp, action: "quirk-learned", target: "quirks.json", version: quirksData.version, note: `${cs.taskId} quirk ${id}` });
+    changelogData.entries.push({ at: stamp, action: archiving ? (cs.payload.archived ? "quirk-archived" : "quirk-restored") : "quirk-learned", target: "quirks.json", version: quirksData.version, note: `${cs.taskId} quirk ${id}` });
     writeFileSync(changelogPath, canonicalJson({ ...changelogData, version: changelogData.version + 1, updatedAt: stamp }), "utf-8");
     summary = `QUIRK_LEARNED ${id}`;
   });
