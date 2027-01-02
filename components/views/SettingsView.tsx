@@ -129,7 +129,9 @@ export default function SettingsView() {
   const [legacyOpen, setLegacyOpen] = useState(false);
   return <div className="content" style={{ maxWidth: 1080 }}>
     <div className="head"><div className="hicon"><Settings size={24} strokeWidth={1.6} /></div><div><h1>Settings</h1><p>配置 Muse 与 JobPipe 的连接、上下文和上报入口。</p></div></div>
-    <MuseHatchSettings /><AuthorizationSettings />
+    <MuseHatchSettings /><AuthorizationSettings /><WorkSettings />
     <details onToggle={event => setLegacyOpen(event.currentTarget.open)}><summary>可选：Muse Code CLI（不同于 Hatch Muse）</summary>{legacyOpen && <MuseCodeSettings />}</details>
   </div>;
 }
+
+function WorkSettings(){const [on,setOn]=useState(false);useEffect(()=>{fetchJson<{enabled:boolean}>("/api/settings/work", new AbortController().signal).then(d=>setOn(d.enabled)).catch(()=>{});},[]);return <section><h3>主动工作</h3><label><input type="checkbox" checked={on} onChange={async e=>{await fetch("/api/settings/work",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({enabled:e.target.checked})});const d=await (await fetch("/api/settings/work")).json();setOn(d.enabled);}}/> 启用主动工作</label></section>;}
