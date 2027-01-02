@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BookOpen, Plus, Search } from "lucide-react";
 import type { Quirk } from "../../lib/datafiles";
 import type { KnowledgeEntry } from "../../lib/knowledge";
+import type { JobGoal } from "../../lib/goals";
 import { fetchJson, pollInForeground } from "../../lib/polling";
 import KnowledgeDrawer, { type KnowledgeSelection, type KnowledgeValues } from "./KnowledgeDrawer";
 
@@ -11,6 +12,8 @@ type Pending = { taskId: string; entryId?: string };
 
 export default function KnowledgeView({ quirks }: { quirks: Quirk[] }) {
   const [entries, setEntries] = useState<KnowledgeEntry[]>([]);
+  const [goals, setGoals] = useState<JobGoal[]>([]);
+  const [goalsError, setGoalsError] = useState("");
   const [q, setQ] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [tab, setTab] = useState<"knowledge" | "quirks">("knowledge");
@@ -35,6 +38,7 @@ export default function KnowledgeView({ quirks }: { quirks: Quirk[] }) {
     return () => controller.abort();
   }, [q, showArchived, refresh]);
 
+  useEffect(() => { fetchJson<{ goals: JobGoal[] }>("/api/goals", new AbortController().signal).then(r => { setGoals(r.goals); setGoalsError(""); }).catch(() => setGoalsError("求职目标文件异常，原文件已保留")); }, [refresh]);
   useEffect(() => {
     if (!pending) return;
     const poller = pollInForeground(async signal => {
@@ -88,6 +92,10 @@ export default function KnowledgeView({ quirks }: { quirks: Quirk[] }) {
     </div>
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="knowledge-error">{error}</p>}
+    <section className="knowledge-list" aria-label="求职目标">
+      <div className="knowledge-toolbar"><strong>求职目标</strong><span>通过与 Agent 对话建立或调整</span></div>
+      {goalsError ? <div className="knowledge-empty" role="alert">{goalsError}</div> : goals.length ? <ul className="knowledge-rows">{goals.map(goal => <li key={goal.id}><div className="knowledge-row"><span className="knowledge-summary"><strong>{goal.name}</strong><span>{[goal.roles.join(" · "), goal.industries.length ? `行业 ${goal.industries.join(" / ")}` : "", goal.companyPreferences.length ? `公司偏好 ${goal.companyPreferences.join("、")}` : "", goal.locations.length ? `地点 ${goal.locations.join(" / ")}` : "", goal.employmentTypes.join(" / "), goal.salary?.amount ? `薪资期望 ${goal.salary.amount} ${goal.salary.currency ?? ""}/${goal.salary.period ?? ""}` : "薪资期望 待确定", goal.mustHave.length ? `必要条件 ${goal.mustHave.join("、")}` : "", goal.preferred.length ? `优先条件 ${goal.preferred.join("、")}` : "", goal.excluded.length ? `排除 ${goal.excluded.join("、")}` : ""].filter(Boolean).join(" · ") || "—"}</span></span><span className="knowledge-tags"><span>{goal.status === "active" ? "启用" : goal.status === "paused" ? "暂停" : "结束"}</span><span>优先级 {goal.priority}</span></span><time dateTime={goal.updatedAt}>{goal.updatedAt.slice(0, 10)}</time></div></li>)}</ul> : <div className="knowledge-empty">尚未设置求职目标，通过与 Agent 对话建立</div>}
+    </section>
     <section className="knowledge-list">
       <div className="knowledge-toolbar">
         <div className="knowledge-tabs">

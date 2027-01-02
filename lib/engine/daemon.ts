@@ -1,6 +1,7 @@
 import { applyAgentContextRequested } from "./agent-context.ts";
 import { applyMuseSettings } from "./muse-settings.ts";
 import { applyKnowledgeChanged } from "./knowledge-events.ts";
+import { applyGoalChanged } from "./goal-events.ts";
 import { randomUUID } from "node:crypto";
 import { isSafeTaskId, isObject, validEnvelope, eventHash } from "./envelope.ts";
 import { withEngineLock } from "./lock.ts";
@@ -593,13 +594,15 @@ function processInboxLocked(baseDir: string, opts: { nowMs?: number; continuous?
         results.push({ taskId, outcome: "committed", summary });
         continue;
       }
-      if (event === "AGENT_CONTEXT_REQUESTED" || event === "MUSE_SETTINGS_CHANGED" || event === "KNOWLEDGE_CHANGED" || event === "FOLLOWUP_RECEIVED" || event === "DISCOVERED" || event === "SCREENED" || event === "TAILORED" || event === "USER_DECIDED" || event === "QUIRK_LEARNED" || event === "AGENT_ACTIVITY" || event === "AGENT_WAITING" || event === "PLAN_RECORDED" || event === "CHECKPOINT_RECORDED" || event === "ATTEMPT_RECORDED" || event === "ATTEMPT_RESOLVED") {
+      if (event === "AGENT_CONTEXT_REQUESTED" || event === "MUSE_SETTINGS_CHANGED" || event === "KNOWLEDGE_CHANGED" || event === "GOAL_CHANGED" || event === "FOLLOWUP_RECEIVED" || event === "DISCOVERED" || event === "SCREENED" || event === "TAILORED" || event === "USER_DECIDED" || event === "QUIRK_LEARNED" || event === "AGENT_ACTIVITY" || event === "AGENT_WAITING" || event === "PLAN_RECORDED" || event === "CHECKPOINT_RECORDED" || event === "ATTEMPT_RECORDED" || event === "ATTEMPT_RESOLVED") {
         const applied = event === "AGENT_CONTEXT_REQUESTED"
           ? applyAgentContextRequested(baseDir, parsed as GenericChangeSet)
           : event === "MUSE_SETTINGS_CHANGED"
           ? applyMuseSettings(baseDir, parsed as GenericChangeSet)
           : event === "KNOWLEDGE_CHANGED"
           ? applyKnowledgeChanged(baseDir, parsed as GenericChangeSet)
+          : event === "GOAL_CHANGED"
+          ? applyGoalChanged(baseDir, parsed as GenericChangeSet)
           : event === "FOLLOWUP_RECEIVED"
           ? applyFollowupReceived(baseDir, parsed as GenericChangeSet)
           : event === "DISCOVERED"

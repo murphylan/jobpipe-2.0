@@ -40,6 +40,7 @@ export function gitFilesForEvent(event: string, taskId: string): string[] {
     : event === "APPLICATION_IMPORTED" ? ["applications.json", "changelog.json"]
     : event === "MUSE_SETTINGS_CHANGED" ? ["muse-settings.json"]
     : event === "KNOWLEDGE_CHANGED" ? ["knowledge.json"]
+    : event === "GOAL_CHANGED" ? ["goals.json"]
     : event === "PROFILE_CHANGED" ? ["profile.json", "changelog.json"]
     : event === "RESUME_IMPORTED" ? ["resume-versions.json", "changelog.json", `resume-files/${taskId}.pdf`]
     : event === "SKILL_REVISED" ? ["skill.json", "changelog.json"]

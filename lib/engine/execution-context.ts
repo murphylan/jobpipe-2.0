@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { readKnowledge } from "../knowledge.ts";
+import { readGoals } from "../goals.ts";
 import { readTaskState } from "./task-state.ts";
 import { quirksFileSchema } from "./schema.ts";
 import { STAGE_IDS } from "../activity-display.ts";
@@ -19,6 +20,8 @@ export function buildExecutionContext(base: string, stage: string, task: string,
   const safe = (text: string) => sensitive.test(text) ? "[敏感内容已省略；请通过凭证管理器获取]" : text;
   const qfile = path.join(base, "data/quirks.json");
   const quirks = existsSync(qfile) ? quirksFileSchema.parse(JSON.parse(readFileSync(qfile, "utf8"))) : { version: 0, quirks: [] };
+  let goals: ReturnType<typeof readGoals>["goals"] = []; let goalsError: string | undefined;
+  try { goals = readGoals(base).goals.filter(g => g.status === "active").sort((a, b) => b.priority - a.priority); } catch { goalsError = "goals file is invalid; original file preserved, unrelated work may continue"; }
   const state = readTaskState(base);
   if (state.issues.length) throw new Error(`context data invalid: ${state.issues.join("; ")}`);
   const job = jobId ? state.tasks.find(t => t.jobId === jobId) : undefined;
@@ -28,10 +31,11 @@ export function buildExecutionContext(base: string, stage: string, task: string,
     rules, knowledgeAvailable: existsSync(path.join(base, "data/knowledge.json")), knowledgeVersion: knowledge.version,
     knowledge: selected.map(e => ({ id: e.id, updatedAt: e.updatedAt, title: safe(e.title), body: safe(e.body) })),
     omittedKnowledgeCount: active.length - selected.length,
+    goals, ...(goalsError ? { goalsError } : {}),
     quirksVersion: quirks.version, quirks: quirks.quirks.map(q => ({ id: q.id, trigger: safe(q.trigger), action: safe(q.action) })),
     ...(job ? { job: { jobId: job.jobId, businessStage: job.businessStage, resumeVersion: job.resumeVersion, waitingId: job.runtime.waitingId, activityId: job.runtime.activityId } } : {}),
     ...(stage === "apply" && jobId ? { preflight: preflightApplicationSubmitted(base, jobId) } : {}),
-    requirements: ["Read the rules and context before work; report context digest in your first response.", "User approval is mandatory before applying. A context snapshot is not authorization; use Engine preflight immediately before submission.", "Publish semantic stage/progress/waiting events. Tool hooks prove execution only, never business success.", "Account method and vault references must be recorded as non-secret agent-context knowledge. Never put secret values in knowledge, prompts, hooks or Activity.", "Read committed Receipts and unfinished waiting items before retrying. Inbox submission alone is not completion."],
+    requirements: ["Read the rules and context before work; report context digest in your first response.", "User approval is mandatory before applying. A context snapshot is not authorization; use Engine preflight immediately before submission.", "Publish semantic stage/progress/waiting events. Tool hooks prove execution only, never business success.", "Account method and vault references must be recorded as non-secret agent-context knowledge. Never put secret values in knowledge, prompts, hooks or Activity.", "Job goals describe user preferences for Agent judgment; a goal is not application authorization.", "Read committed Receipts and unfinished waiting items before retrying. Inbox submission alone is not completion."],
   };
   const digest = createHash("sha256").update(JSON.stringify(content)).digest("hex");
   return { ...content, digest };
