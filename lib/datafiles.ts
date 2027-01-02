@@ -99,7 +99,7 @@ export type Application = {
   interviewAt: string | null;
   notes: string;
   version: number;
-  updatedAt: string;
+  updatedAt: string; interviews?: {id:string;at?:string;round?:string;status?:string;result?:string;summary?:string}[]; offer?: {salary?:number;currency?:string;period?:string;location?:string;startAt?:string;terms?:string;decisionDeadline?:string;decision?:string}; rejectionReason?: string; communications?: {at:string;source?:string;ref?:string;summary:string}[];
 };
 export type ApplicationsFile = { version: number; updatedAt: string; applications: Application[] };
 export type SkillFile = { version: number; updatedAt: string; skillVersion: string; changelog: string[]; dependencies: string[] };

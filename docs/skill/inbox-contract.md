@@ -107,3 +107,5 @@ Activity 的“最近业务处理”来自真实 committed Run + Receipt，只�
 主动工作：固定指令「继续求职工作」；暂停只停新主动工作，不停 Engine/授权/手动；恢复先查 Receipt/Attempt/waiting，不凭超时重投。原生唤醒未验证。
 
 MAIL_TRACKING_CHANGED: 专用邮箱配置/邮件记录，provider+account+messageId 去重，仅 committed/verified 标记 processed，不保存正文/密码/验证码。
+
+FOLLOWUP_RECEIVED 可带 interviews/offer/rejectionReason/communications 局部更新；Offer 决定须用户确认。
