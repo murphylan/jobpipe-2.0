@@ -8,6 +8,7 @@ import { writeDecision } from "./console";
 import { writeState } from "./state";
 import { detectExternalModifications } from "./external";
 import { gitFilesForEvent } from "./git";
+import { applyResumeImported } from "./events3";
 import * as storage from "./storage";
 import type { GenericChangeSet } from "./events";
 
@@ -213,6 +214,15 @@ it("does not acknowledge unrelated external edits when committing an approved im
   expect(readJson(base, "receipts/scoped-import.json").status).toBe("committed");
   expect(detectExternalModifications(base).mismatches.join(" ")).toContain("jobs.json");
   const files = gitFilesForEvent("APPLICATION_IMPORTED", "scoped-import");
+  expect(gitFilesForEvent("RESUME_IMPORTED", "imp-1", { blocks: [{ id: "b1" }] })).toContain("resumes.json");
+  expect(gitFilesForEvent("RESUME_IMPORTED", "imp-1", {})).not.toContain("resumes.json");
+  const baseImp = fixture();
+  mkdirSync(path.join(baseImp, "data", "inbox", "evidence"), { recursive: true });
+  writeFileSync(path.join(baseImp, "data", "inbox", "evidence", "imp.pdf"), "%PDF-1.4 fixture");
+  const cs: GenericChangeSet = { taskId: "imp-1", event: "RESUME_IMPORTED", createdAt: "2026-11-08T10:00:00Z", payload: { version: "v-imported", file: "data/inbox/evidence/imp.pdf", blocks: [{ id: "b1", kind: "skill", title: "React", body: "React", source: "v-imported", version: 1, updatedAt: "2026-11-08T10:00:00Z" }] } };
+  expect(applyResumeImported(baseImp, cs).ok).toBe(true);
+  const resumes = JSON.parse(readFileSync(path.join(baseImp, "data", "resumes.json"), "utf-8"));
+  expect(resumes.blocks[0].id).toBe("b1");
   expect(files).toContain("applications.json");
   for (const file of ["jobs.json", "mirror/ledger.csv", "attempts.json"]) expect(files).not.toContain(file);
 });

@@ -86,7 +86,7 @@ const DAILY_AFFECTING_EVENTS = new Set([
   "APPLICATION_SUBMITTED",
 ]);
 
-function writeRun(baseDir: string, taskId: string, event: string, status: string, summary: string): void {
+function writeRun(baseDir: string, taskId: string, event: string, status: string, summary: string, payload?: Record<string, unknown>): void {
   const dir = path.join(dataDir(baseDir), "runs");
   const full = path.join(dir, `${taskId}.json`);
   if (status !== "committed" || !existsSync(full)) {
@@ -96,7 +96,7 @@ function writeRun(baseDir: string, taskId: string, event: string, status: string
     if (DAILY_AFFECTING_EVENTS.has(event)) {
       recalculateDaily(baseDir);
     }
-    writeState(baseDir, taskId, { paths: [...gitFilesForEvent(event, taskId), "daily.json"] });
+    writeState(baseDir, taskId, { paths: [...gitFilesForEvent(event, taskId, payload), "daily.json"] });
     finishJournal(baseDir, taskId);
   }
 }
@@ -104,10 +104,10 @@ function writeRun(baseDir: string, taskId: string, event: string, status: string
 // Git step for a committed task: local commit only, never a
 // push. A Git failure is recorded on the receipt as git:
 // failed and does not roll back the committed data.
-function markGit(baseDir: string, taskId: string, event: string): void {
+function markGit(baseDir: string, taskId: string, event: string, payload?: Record<string, unknown>): void {
   const receipt = readReceipt(baseDir, taskId);
   if (!receipt) return;
-  const git = commitDataGit(baseDir, taskId, gitFilesForEvent(event, taskId));
+  const git = commitDataGit(baseDir, taskId, gitFilesForEvent(event, taskId, payload));
   const ops = { ...((receipt.ops as Record<string, unknown> | undefined) ?? {}), git: git.ok ? "committed" : `failed: ${git.detail}` };
   writeReceipt(baseDir, { ...receipt, ops });
 }
@@ -219,9 +219,9 @@ function applyApprovedEvent(baseDir: string, taskId: string, event: string, pars
         : applySkillRevised(baseDir, parsed as GenericChangeSet);
   if (!applied.ok) return reject(baseDir, taskId, event, applied.errors, inboxFile);
   writeReceipt(baseDir, { taskId, event, status: "committed", createdAt: new Date().toISOString(), summary: applied.summary });
-  writeRun(baseDir, taskId, event, "committed", applied.summary);
+  writeRun(baseDir, taskId, event, "committed", applied.summary, (parsed as GenericChangeSet).payload);
   moveFile(inboxFile, path.join(dataDir(baseDir), "processed"));
-  markGit(baseDir, taskId, event);
+  markGit(baseDir, taskId, event, (parsed as GenericChangeSet).payload);
   return { taskId, outcome: "committed", summary: applied.summary };
 }
 

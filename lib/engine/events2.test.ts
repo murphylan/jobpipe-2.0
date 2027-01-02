@@ -68,12 +68,13 @@ describe("engine stage 3 events, second batch (temp dirs only)", () => {
 
   it("TAILORED registers the version without changing historical daily counts; duplicate is rejected", () => {
     const base = fixture();
-    const cs: GenericChangeSet = { taskId: "tai-001", event: "TAILORED", createdAt: "2026-10-31T10:00:00Z", payload: { jobId: "approved-job", resumeVersion: "v20261031-approved-job", file: "data/inbox/evidence/tailored.pdf" } };
+    const cs: GenericChangeSet = { taskId: "tai-001", event: "TAILORED", createdAt: "2026-10-31T10:00:00Z", payload: { jobId: "approved-job", resumeVersion: "v20261031-approved-job", baseVersion: "v20261031-base", note: "突出项目", file: "data/inbox/evidence/tailored.pdf" } };
     expect(applyTailored(base, cs).ok).toBe(true);
-    const rv = JSON.parse(readFileSync(path.join(base, "data", "resume-versions.json"), "utf-8"));
-    expect(rv.versions).toHaveLength(2);
-    expect(rv.versions[1].file).toBe("data/resume-files/tai-001.pdf");
-    expect(readFileSync(path.join(base, rv.versions[1].file), "utf-8")).toBe("%PDF-1.4 fixture");
+    const rv2 = JSON.parse(readFileSync(path.join(base, "data", "resume-versions.json"), "utf-8"));
+    expect(rv2.versions.find((v: {version:string}) => v.version === "v20261031-approved-job")?.baseVersion).toBe("v20261031-base");
+    expect(rv2.versions).toHaveLength(2);
+    expect(rv2.versions[1].file).toBe("data/resume-files/tai-001.pdf");
+    expect(readFileSync(path.join(base, rv2.versions[1].file), "utf-8")).toBe("%PDF-1.4 fixture");
     expect(applyTailored(base, cs).ok).toBe(false);
     const daily = JSON.parse(readFileSync(path.join(base, "data", "daily.json"), "utf-8"));
     expect(daily.days[TODAY].tailoring).toBe(0);

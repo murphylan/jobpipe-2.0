@@ -33,7 +33,7 @@ export function commitDataGit(baseDir: string, taskId: string, files: readonly s
   }
 }
 
-export function gitFilesForEvent(event: string, taskId: string): string[] {
+export function gitFilesForEvent(event: string, taskId: string, payload?: Record<string, unknown>): string[] {
   assertSafeTaskId(taskId);
   const dataFiles =
     event === "AGENT_CONTEXT_REQUESTED" ? [`agent-contexts/${taskId}.json`]
@@ -42,7 +42,7 @@ export function gitFilesForEvent(event: string, taskId: string): string[] {
     : event === "KNOWLEDGE_CHANGED" ? ["knowledge.json"]
     : event === "GOAL_CHANGED" ? ["goals.json"]
     : event === "PROFILE_CHANGED" ? ["profile.json", "changelog.json"]
-    : event === "RESUME_IMPORTED" ? ["resume-versions.json", "changelog.json", `resume-files/${taskId}.pdf`]
+     : event === "RESUME_IMPORTED" ? ["resume-versions.json", "changelog.json", `resume-files/${taskId}.pdf`, ...(Array.isArray(payload?.blocks) && payload.blocks.length ? ["resumes.json"] : [])]
     : event === "SKILL_REVISED" ? ["skill.json", "changelog.json"]
     : event === "QUIRK_LEARNED" ? ["quirks.json", "changelog.json"]
     : event === "TARGET_SET"

@@ -141,6 +141,7 @@ export const resumeVersionSchema = z.looseObject({
   createdAt: z.string(),
   note: z.string(),
   fileExists: z.boolean().optional(),
+  baseVersion: z.string().optional(),
 });
 
 export const resumeVersionsFileSchema = z.looseObject({

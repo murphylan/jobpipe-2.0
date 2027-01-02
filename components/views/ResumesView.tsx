@@ -15,7 +15,7 @@ export default function ResumesView({ files, blocks, versions, jobs }: {
 }) {
   const tree = useMemo(() => buildResumeDependencies(files, versions, blocks), [files, versions, blocks]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null); const [compare, setCompare] = useState<string[]>([]);
   const names = useMemo(() => new Map(jobs.map(job => [job.id, job])), [jobs]);
   const rows = visibleResumeRows(tree, collapsed);
   const toggle = (id: string) => setCollapsed(previous => {
@@ -73,6 +73,8 @@ export default function ResumesView({ files, blocks, versions, jobs }: {
         </tbody>
       </table>
     </div>
+    {versions.versions.some(v => (v as {baseVersion?:string}).baseVersion) && <p style={{fontSize:13}}>来源版本：{versions.versions.filter(v=>(v as {baseVersion?:string}).baseVersion).map(v=>`${v.version} ← ${(v as {baseVersion?:string}).baseVersion}${v.note?`（${v.note}）`:""}`).join("；")}</p>}
+    {files.length >= 2 && <div><p style={{fontSize:13}}>简历版本比较（选择两个 PDF 并排预览）</p><div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{files.map(f=><button key={f.name} className="btn" onClick={()=>setCompare(c=>c.includes(f.name)?c.filter(x=>x!==f.name):[...c.slice(-1),f.name])}>{compare.includes(f.name)?"✓ ":""}{f.name}</button>)}</div>{compare.length===2 && <div style={{display:"flex",gap:8}}>{compare.map(f=><iframe key={f} title={`比较 ${f}`} src={`/api/resume-file?path=${encodeURIComponent(f)}`} style={{flex:1,height:480,border:"1px solid #dbe7f3"}} />)}</div>}</div>}
     <p style={{ color: "#64748b", fontSize: 12, marginTop: 12 }}>仅展示已记录的文件引用和构件来源；未记录基础版与定制版的派生关系时，不推测父版本。引用次数包含版本、投递及台账记录。</p>
     {preview && <div role="dialog" aria-modal="true" aria-label={`预览 ${preview}`} style={{ position: "fixed", inset: 0, background: "#0f172a66", zIndex: 100, display: "flex", justifyContent: "flex-end" }} onClick={() => setPreview(null)}>
       <div style={{ width: "min(850px, 94vw)", height: "100%", background: "white", display: "flex", flexDirection: "column" }} onClick={event => event.stopPropagation()} onKeyDown={event => { if (event.key === "Escape") setPreview(null); }}>
