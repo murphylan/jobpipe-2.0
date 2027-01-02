@@ -48,6 +48,7 @@ export default function JobDrawer({ job, onClose, application }: {
               )}
             </div>
           </div>
+          {(job.matchScore != null || job.employmentType || job.validity || job.unknowns?.length || job.skillGaps?.length) && (<section><h3>匹配结果</h3><ul>{job.matchScore != null && <li>匹配评分 {job.matchScore}</li>}{job.mustHaveJudgment && <li>必要条件 {{met:"满足",unmet:"不满足",unknown:"未知"}[job.mustHaveJudgment]}</li>}{job.employmentType && <li>就业类型 {job.employmentType}</li>}{job.skillsRequired?.length ? <li>技能要求 {job.skillsRequired.join("、")}</li> : null}{job.validity && <li>岗位有效性 {{valid:"有效",invalid:"失效",unknown:"未知"}[job.validity]}{job.validityCheckedAt ? `（${job.validityCheckedAt}）` : ""}</li>}{job.skillGaps?.length ? <li>技能差距 {job.skillGaps.join("、")}</li> : null}{job.unknowns?.length ? <li>待核实事项 {job.unknowns.join("、")}</li> : null}</ul></section>)}
           {!!job.matchPoints.length && (
             <div className="dsec">
               <h3>匹配点 ({job.matchPoints.length})</h3>

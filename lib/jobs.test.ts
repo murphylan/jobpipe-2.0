@@ -88,3 +88,18 @@ describe("applyScreeningUpdate", () => {
     expect(updated.conclusion).toBe("apply");
   });
 });
+
+import { normalizeJobUrl } from "./jobs.ts";
+describe("0011 matching", () => {
+  it("normalizes tracking params but keeps job id", () => {
+    expect(normalizeJobUrl("https://x.example/jobs?id=42&utm_source=a#apply")).toBe("https://x.example/jobs?id=42");
+    const base = { company: "A", role: "Dev", channel: "web", location: "Remote", remote: "remote", salaryPosted: null, salaryAnswer: null, matchPoints: [], redFlags: [], conclusion: "pending" as const, status: "new" as const };
+    expect(findDuplicateJobs([{ ...base, id: "1", url: "https://x.example/jobs?id=42&utm_source=a" }, { ...base, id: "2", url: "https://x.example/jobs?id=42#x" }])).toHaveLength(1);
+    expect(findDuplicateJobs([{ ...base, id: "1", url: "https://x.example/jobs?id=42" }, { ...base, id: "2", url: "https://x.example/jobs?id=43" }])).toHaveLength(0);
+  });
+  it("protected job keeps status/conclusion but accepts match info", () => {
+    const job = { id: "1", company: "A", role: "Dev", channel: "web", location: "Remote", remote: "remote", salaryPosted: null, salaryAnswer: null, matchPoints: [], redFlags: [], conclusion: "apply" as const, status: "applied" as const };
+    const out = applyScreeningUpdate(job, { status: "dropped", conclusion: "drop", matchScore: 85, unknowns: ["薪资"] });
+    expect(out.status).toBe("applied"); expect(out.conclusion).toBe("apply"); expect(out.matchScore).toBe(85);
+  });
+});

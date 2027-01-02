@@ -20,6 +20,20 @@ export type Job = {
   updatedAt?: string;
   url?: string; // 统一用 url（2026-10-31 决策，替代 sourceUrl）
   description?: string;
+  employmentType?: string;
+  skillsRequired?: string[];
+  experienceRequired?: string;
+  postedAt?: string;
+  deadlineAt?: string;
+  salary?: { amount?: number; min?: number; max?: number; currency?: string; period?: string } | null;
+  alternateUrls?: string[];
+  goalId?: string;
+  matchScore?: number | null;
+  mustHaveJudgment?: "met" | "unmet" | "unknown";
+  skillGaps?: string[];
+  unknowns?: string[];
+  validity?: "valid" | "invalid" | "unknown";
+  validityCheckedAt?: string;
 };
 
 /** Filter by status; "all" returns a copy of the whole list. Never mutates input. */
@@ -44,14 +58,16 @@ export function sortJobsByTimeDesc(jobs: Job[]): Job[] {
  * Jobs with different URLs are NOT considered duplicates even if company+role match.
  * Returns groups of duplicates (each group has 2+ jobs). Used by Discovery to avoid re-adding.
  */
+const TRACKING_PARAMS = new Set(["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","fbclid","msclkid","ref","source","trackingid","trk"]);
+export function normalizeJobUrl(raw: string): string {
+  try { const u = new URL(raw); u.hash = ""; for (const k of [...u.searchParams.keys()]) if (TRACKING_PARAMS.has(k.toLowerCase())) u.searchParams.delete(k); return u.toString(); } catch { return raw; }
+}
 export function findDuplicateJobs(jobs: Job[]): Job[][] {
   const byUrl = new Map<string, Job[]>();
   const byCompanyRoleNoUrl = new Map<string, Job[]>();
   for (const j of jobs) {
     if (j.url) {
-      const g = byUrl.get(j.url) || [];
-      g.push(j);
-      byUrl.set(j.url, g);
+      const key = normalizeJobUrl(j.url); const g = byUrl.get(key) || []; g.push(j); byUrl.set(key, g);
     } else {
       const key = `${j.company.toLowerCase()}|${j.role.toLowerCase()}`;
       const g = byCompanyRoleNoUrl.get(key) || [];
@@ -77,7 +93,7 @@ export function findDuplicateJobs(jobs: Job[]): Job[][] {
  */
 export function applyScreeningUpdate(
   job: Job,
-  update: Partial<Pick<Job, "matchPoints" | "redFlags" | "conclusion" | "status" | "salaryAnswer">>
+  update: Partial<Job>
 ): Job {
   const protected_ = job.status === "approved" || job.status === "applied";
   if (protected_) {
@@ -87,6 +103,13 @@ export function applyScreeningUpdate(
       matchPoints: update.matchPoints ?? job.matchPoints,
       redFlags: update.redFlags ?? job.redFlags,
       salaryAnswer: update.salaryAnswer ?? job.salaryAnswer,
+      goalId: update.goalId ?? job.goalId,
+      matchScore: update.matchScore !== undefined ? update.matchScore : job.matchScore,
+      mustHaveJudgment: update.mustHaveJudgment ?? job.mustHaveJudgment,
+      skillGaps: update.skillGaps ?? job.skillGaps,
+      unknowns: update.unknowns ?? job.unknowns,
+      validity: update.validity ?? job.validity,
+      validityCheckedAt: update.validityCheckedAt ?? job.validityCheckedAt,
       updatedAt: new Date().toISOString(),
     };
   }

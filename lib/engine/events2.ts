@@ -55,6 +55,10 @@ export function applyScreened(baseDir: string, cs: GenericChangeSet): EventResul
     if (typeof cs.payload.notes === "string") job.notes = cs.payload.notes;
     if (typeof cs.payload.jdKind === "string") job.jdKind = cs.payload.jdKind;
     if (typeof cs.payload.jdMissing === "string") job.jdMissing = cs.payload.jdMissing;
+    for (const k of ["employmentType","experienceRequired","postedAt","deadlineAt","goalId","mustHaveJudgment","validity","validityCheckedAt"] as const) if (typeof cs.payload[k] === "string") job[k] = cs.payload[k];
+    for (const k of ["skillsRequired","alternateUrls","skillGaps","unknowns"] as const) if (Array.isArray(cs.payload[k])) job[k] = cs.payload[k];
+    if (typeof cs.payload.matchScore === "number" && cs.payload.matchScore >= 0 && cs.payload.matchScore <= 100) job.matchScore = cs.payload.matchScore;
+    if (cs.payload.salary && typeof cs.payload.salary === "object") job.salary = cs.payload.salary;
     writeJobs(baseDir, jobsData, stamp);
     writeChangelog(baseDir, stamp, "screened", "jobs.json", jobsData.version, `${cs.taskId} screened ${jobId} -> ${conclusion}`);
     summary = `SCREENED ${jobId} -> ${conclusion}`;
