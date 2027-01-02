@@ -92,13 +92,13 @@ export function readTaskState(base: string, nowMs = Date.now()): { tasks: Busine
     }
     const waits = waiting.filter((w) => w && (w.jobId === job.id || (w.sourceActivityId && activities.some((entry) => entry.activityId === w.sourceActivityId && entry.jobId === job.id))));
     const open = waits.findLast((w) => w.status === "open");
-    if (open) runtime = { ...runtime, status: "waiting", source: "waiting", waitingId: open.waitingId, detail: open.question };
+    if (open) runtime = { ...runtime, status: "waiting", source: "waiting", waitingId: open.waitingId, waitingStatus: "open", detail: open.question };
     else if (!(runtime.source === "activity" && (runtime.status === "done" || runtime.status === "failed"))) {
       // 终态锁定（2026-11-07 定版）：活动已 done/failed 时，迟到的 waiting 答复
       // 不得把运行时状态改写回 waiting——业务终态优先于运行时推断。
       const answered = waits.findLast((w) => w.status === "answered" || w.status === "parked");
       if (answered && (runtime.status === "waiting" || Date.parse(answered.answeredAt ?? answered.createdAt) >= Date.parse(runtime.updatedAt ?? "1970-01-01T00:00:00Z")))
-        runtime = { ...runtime, status: "waiting", source: "waiting", waitingId: answered.waitingId, detail: answered.status === "answered" ? "已答复，等待 Agent 续跑信号" : "已暂放，尚未续跑" };
+        runtime = { ...runtime, status: "waiting", source: "waiting", waitingId: answered.waitingId, waitingStatus: answered.status as "answered"|"parked", detail: answered.status === "answered" ? "已答复，等待 Agent 续跑信号" : "已暂放，尚未续跑" };
     }
     if (!runtime.updatedAt) {
       const bizAt = latestBizAt.get(job.id);

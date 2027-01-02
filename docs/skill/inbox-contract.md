@@ -40,7 +40,7 @@ taskId 是一条事件的幂等键：相同内容重试沿用原键；改变 pay
 | SCREENED | jobId；conclusion: apply / drop / pending；可选 matchPoints / redFlags 数组、notes / jdKind / jdMissing 字符串；仅 new / screening |
 | TAILORED | jobId / resumeVersion / file，file 必须是 inbox PDF 路径；可选 note |
 | USER_DECIDED | jobId；decision: apply / drop / hold；非空 user-approval 证据 |
-| APPLICATION_SUBMITTED | jobId / resumeVersion；可选 appliedAt、score、employmentType、recruiter、jdSnapshotPath、notes；必须有 employer-confirmation 与 user-approval 证据；岗位 approved、JD 完整、版本与正式 PDF 可用；岗位已有提交尝试记录时必须带 attemptId 且该尝试为 confirmed / resolved-confirmed（入账时消费，一次尝试只入账一次）；无尝试记录的岗位不要求 |
+| APPLICATION_SUBMITTED | jobId / resumeVersion；可选 appliedAt、score、employmentType、recruiter、jdSnapshotPath、notes；必须有 employer-confirmation 及 user-approval 或已核验授权的 confirmed Attempt；岗位 approved、JD 完整、版本与正式 PDF 可用；岗位已有提交尝试记录时必须带 attemptId 且该尝试为 confirmed / resolved-confirmed（入账时消费，一次尝试只入账一次）；无尝试记录的岗位不要求 |
 | FOLLOWUP_RECEIVED | ledgerRowId / stage；可选 lastContactDate / nextAction / nextActionDate / notes；非空 employer-message 或 employer-confirmation 证据 |
 | PLAN_RECORDED | planId / jobId / runId / planVersion / resumeVersion / formUrl / fields[]；可选 activityId / approvalBasis（batch-authorization / single-approval + ref）；关键字段必须带 source（profile / knowledge / quirk / material / user-answer），Engine 解析来源并计算批准状态（approved / recorded）与 planHash；已投递/已放弃岗位拒绝；秘密字段用 valueKind=secret-action 且不得带 plannedValue |
 | CHECKPOINT_RECORDED | checkpointId / jobId / runId / planRef（planId / planHash）/ type（after-upload / after-parse / on-page-change / pre-submit）/ results[]（fieldKey / expected / readback / result / basis）；上报读回值本身，Engine 对照计划做值级比对并计算 passed / failed（声称的 result 不作数）；pre-submit 必须覆盖计划全部关键字段；planHash 与当前计划不符拒绝（E_PLAN_STALE）；秘密字段不得带 readback 值 |
@@ -96,8 +96,10 @@ Engine 先恢复 journal，再做幂等与守卫；成功 Receipt 存在时不�
 有实际命令时可用 `node scripts/agent-events.ts run --stage screening --title "筛选任务" -- <actual-command>`：仅在真实子进程存活时续报，退出后停止；receipt 类型的进程执行回执（source=process-exit）仅证明进程退出，不证明业务完成。apply 缺少同岗位收据证明时只报告等待。
 Activity 的“最近业务处理”来自真实 committed Run + Receipt，只读展示已入账结果；不能用它推断 Agent 当前步骤或补造运行历史。
 
-活动可选 `scope=job|batch`：单岗 scope=job 必须关联 jobId；明确的非投递批次使用 scope=batch 且不携带单个 jobId。范围在同一 activityId 内保持不变，后续信号可省略并继承；未声明范围的旧记录不按阶段猜测为批次。投递仍必须逐岗关联、取得批准与业务证明。
+活动可选 `scope=job|batch`：单岗 scope=job 必须关联 jobId；明确的非投递批次使用 scope=batch 且不携带单个 jobId。范围在同一 activityId 内保持不变，后续信号可省略并继承；未声明范围的旧记录不按阶段猜测为批次。投递须关联 jobId；有效批量授权或单次批准均可，须业务证明。
 
 岗位发现与匹配：Agent 依据求职目标、个人资料和历史经验使用 DISCOVERED/SCREENED 记录岗位与匹配结果（可选 goalId、matchScore 0-100、mustHaveJudgment、skillGaps、unknowns、validity）；未知信息允许保留，不必逐项询问用户；评分仅辅助判断，不代表录用概率，不作为强制投递门禁。
 
 授权：AUTHORIZATION_CHANGED（高审批）登记/撤销 authorizations.json；批量/条件授权范围内 Agent 自主投递，单岗阻塞记录 AGENT_WAITING 并继续其他岗位；用户要求停止后不再发起新投递，收到 committed Receipt 后才实际提交。
+
+自主表单：优先 Profile/Knowledge/简历/Quirks/已有答复，同类集中询问；有效授权内不重复逐岗审批；未知关键事实需确认。注册登录优先受授权浏览器/邮箱/凭证，秘密不入 JobPipe；需本人验证记 AGENT_WAITING 继续其他岗位，恢复后核实页面/授权/历史避免重复提交。

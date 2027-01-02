@@ -88,7 +88,7 @@ export default function TaskList({ plan, tasks, today, nowMs, onJobClick }: {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [instrOpen, setInstrOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const selectable = visible.filter((r) => r.jobId && r.stage !== "unstarted");
+  const executableIds = new Set(pendingTasks(tasks, Infinity, today, { executableOnly: true }).map((t) => t.jobId)); const selectable = visible.filter((r) => r.jobId && r.stage !== "unstarted" && executableIds.has(r.jobId));
   const toggleSelect = (jobId: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -105,7 +105,7 @@ export default function TaskList({ plan, tasks, today, nowMs, onJobClick }: {
   const STAGE_NEXT_ACTION: Record<string, string> = {
     discovery: "请筛选以下新发现的职位，判断是否值得投递",
     screening: "请完成以下职位的筛选决策（批准进入定制简历，或丢弃）",
-    tailoring: "请为以下职位定制简历，投递前仍需用户批准",
+    tailoring: "请为以下职位定制简历，有效授权内自主投递",
     review: "请复查以下职位的回执或处理跟进事项",
     apply: "请投递以下职位",
   };
