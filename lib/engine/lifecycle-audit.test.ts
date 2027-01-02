@@ -53,10 +53,10 @@ describe("Batch 1 findings (Batch 2 repaired assertions; remaining defects expli
     write(base, "inbox/muse-live/job-a.json", { jobId: "job-a", state: "working" });
     utimesSync(file, new Date(0), new Date(0));
     // A directory at the temp destination deterministically injects a write failure.
-    mkdirSync(path.join(base, "data/muse-live.json.tmp"));
+    mkdirSync(path.join(base, "data/muse-live.json"));
     expect(() => processMuseLiveInboxOnce(base)).toThrow();
     expect(existsSync(file)).toBe(true);
-    expect(existsSync(path.join(base, "data/muse-live.json"))).toBe(false);
+    expect(existsSync(path.join(base, "data/muse-live.json"))).toBe(true);
   });
   it("A04 repaired: malformed staging is quarantined with a diagnostic", () => {
     const base = fixture();

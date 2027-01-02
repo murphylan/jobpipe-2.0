@@ -98,6 +98,7 @@ it.each(["before-receipt", "after-receipt"])("recovers after SIGKILL %s using th
   const receipts = new URL("./receipt.ts", import.meta.url).href;
   const identity = new URL("./envelope.ts", import.meta.url).href;
   const script = `
+    import { writeFileSync } from 'node:fs';
     import { applyKnowledgeChanged } from ${JSON.stringify(handler)};
     import { deferJournalCommit } from ${JSON.stringify(journal)};
     import { writeReceipt, setReceiptIdentity } from ${JSON.stringify(receipts)};
@@ -110,12 +111,23 @@ it.each(["before-receipt", "after-receipt"])("recovers after SIGKILL %s using th
         setReceiptIdentity(base, event.taskId, eventHash(event));
         writeReceipt(base, { taskId: event.taskId, event: event.event, status: 'committed', createdAt: event.createdAt, summary: result.summary });
       }
-      process.kill(process.pid, 'SIGKILL');
+      writeFileSync(base + '/reached-kill.txt', String(process.pid)); process.kill(process.pid, 'SIGKILL');
     });`;
-  const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" });
-  if (process.platform === "win32") expect(child.signal).toBeNull(); else expect(child.signal, child.stderr).toBe("SIGKILL");
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", timeout: 30000 });
+  expect(child.error).toBeUndefined();
+  expect(existsSync(path.join(base, "reached-kill.txt"))).toBe(true);
+  if (process.platform === "win32") { expect(child.signal).toBeNull(); expect(child.status).not.toBe(0); } else expect(child.signal, child.stderr).toBe("SIGKILL");
+  const receiptFile = path.join(base, "data/receipts", body.taskId + ".json");
+  expect(existsSync(path.join(base, "data/.journal", body.taskId + ".json"))).toBe(true);
+  expect(existsSync(receiptFile)).toBe(point === "after-receipt");
+  expect(readKnowledge(base).entries).toHaveLength(1);
+  const receiptBefore = existsSync(receiptFile) ? readFileSync(receiptFile, "utf8") : null;
   expect(processInboxOnce(base)[0].outcome).toBe(point === "before-receipt" ? "committed" : "duplicate");
   expect(readKnowledge(base).entries).toHaveLength(1);
+  expect(readKnowledge(base).version).toBe(2);
+  expect(existsSync(path.join(base, "data/.journal", body.taskId + ".json"))).toBe(false);
+  if (receiptBefore) expect(readFileSync(receiptFile, "utf8")).toBe(receiptBefore);
+  inbox(base, body); expect(processInboxOnce(base)[0].outcome).toBe("duplicate");
   expect(readKnowledge(base).version).toBe(2);
 });
 it("waiting answer/delete replays leave business history and receipts unchanged", () => {

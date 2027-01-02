@@ -16,6 +16,7 @@ export function commitDataGit(baseDir: string, taskId: string, files: readonly s
   const run = (args: string[]) => spawnSync("git", args, { cwd: dataDir, encoding: "utf-8", timeout: 30000, env });
   try {
     const add = run(["-C", dataDir, "add", ...files]);
+    if (add.error) return { ok: false, detail: `git unavailable: ${(add.error as NodeJS.ErrnoException).code ?? add.error.message}` };
     if (add.status !== 0) return { ok: false, detail: `git add failed: ${(add.stderr || add.stdout || "unknown").trim().slice(0, 200)}` };
     const commit = run([
       "-c", "user.email=engine@localhost", "-c", "user.name=jobpipe-engine",

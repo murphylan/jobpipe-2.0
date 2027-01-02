@@ -29,8 +29,8 @@ describe("Engine live inbox durability and recovery", () => {
   });
   it("preserves input on save failure and succeeds on the next engine poll", () => {
     const base = fixture(); const p = submit(base, { jobId: "job", state: "working" });
-    mkdirSync(file(base, "muse-live.json.tmp")); expect(() => processOnce(base)).toThrow();
-    expect(existsSync(p)).toBe(true); rmSync(file(base, "muse-live.json.tmp"), { recursive: true });
+    mkdirSync(file(base, "muse-live.json")); expect(() => processOnce(base)).toThrow();
+    expect(existsSync(p)).toBe(true); rmSync(file(base, "muse-live.json"), { recursive: true });
     expect(processOnce(base)).toEqual(["job"]); expect(canonical(base).version).toBe(1);
   });
   it("replays safely after canonical save succeeds but archive fails", () => {
