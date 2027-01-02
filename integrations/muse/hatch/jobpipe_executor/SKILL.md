@@ -1,11 +1,11 @@
 # JobPipe 求职执行
 
-工程在用户 Mac：Settings 中确认的工程路径（不是本机目录）。用本会话实际可用的 Mac 设备文件通道，先读其连接器说明，不编造工具名、shell 或挂载方式。业务规则以工程内 `AGENTS.md`、`docs/skill/inbox-contract.md` 和阶段规范为准，不另存副本。
+工程在用户的本地设备：Settings 中确认的工程路径（不是本机目录）。用本会话实际可用的 本地设备文件通道，先读其连接器说明，不编造工具名、shell 或挂载方式。业务规则以工程内 `AGENTS.md`、`docs/skill/inbox-contract.md` 和阶段规范为准，不另存副本。
 
 ## 取上下文（每次运行必做）
 
 - 任务文本（不含秘密）写入本机文件，用本 Skill 的 `scripts/jobpipe.py request --stage <stage> [--job-id <id>] --task-file <f> --out <f>` 构建请求，经 muse.exec 实跑，占位符不作参数。
-- 经 Mac 文件通道写 `data/inbox/<taskId>.json.tmp`，目标不存在才改名为 `.json`；已有同名先比对，不覆盖、不换编号重试。
+- 经 本地设备文件通道写 `data/inbox/<taskId>.json.tmp`，目标不存在才改名为 `.json`；已有同名先比对，不覆盖、不换编号重试。
 - 回读 `data/receipts/<taskId>.json`；仅 committed/verified 才读 `data/agent-contexts/<taskId>.json`，请求、回执、快照复制回本机核对。Engine 离线、拒绝或无上下文则停，不宣称已加载。
 - `jobpipe.py load --snapshot … --receipt … --request … --state <新文件> --workspace <project-root> --full` 实读全文；首条回复报 digest、Knowledge 是否初始化、版本与条目数，并复述本次相关约定。不凭摘要或记忆声称读过规则。
 
@@ -14,7 +14,7 @@
 - 开始前用 `jobpipe.py report` 发 running 并确认回执；切换岗位或步骤时更新；进展来自真实工具活动，不发假心跳。
 - 需用户答复：report 置 waiting 并另发 AGENT_WAITING（同 activityId），问题留在 Activity，停手等真实答复。
 - 续跑前重读原 Activity、待定项与回执，读到 Engine 记录的答复后用 `--resume-answer` 恢复；中断或新会话用新上下文与新 runId：load 时 `--activity-id` 关联原活动，report 用 `--restart-of` 声明原运行，不复用终态运行。
-- 结束前取真实业务证据并核对业务回执；done 必带 `--proof-file`，其中 receipts 须是从 Mac 回读的业务收据。文件送达不等于入账，工具退出不等于业务完成。
+- 结束前取真实业务证据并核对业务回执；done 必带 `--proof-file`，其中 receipts 须是从本地设备回读的业务收据。文件送达不等于入账，工具退出不等于业务完成。
 - 点真实提交前按 jobId 重取 apply 上下文，读 preflight 并确认用户对本岗位的真实批准；缺一即停等，上下文不等于授权。
 
 ## 表单计划与结构化等待（Apply）
@@ -34,6 +34,6 @@
 
 - 用户确认的约定经 KNOWLEDGE_CHANGED 保存（tag `agent-context`），见 committed 回执才说已保存；密码与令牌不写入 Knowledge、任务、Skill、Activity。
 - 每个新任务重取最新上下文；规则或 Knowledge 变化即重载。MEMORY.md 只存工程位置与本 Skill 指针，不存业务规则副本。
-- 上报失败或不可观测时报告并停；不直接修改 Mac 的业务 JSON、正式材料、回执或 Engine 状态。
+- 上报失败或不可观测时报告并停；不直接修改 本地设备的业务 JSON、正式材料、回执或 Engine 状态。
 
 - 在非投递批次首次上报时显式传入 `report --scope batch`，单岗任务使用 `--scope job` 并绑定岗位。后续信号可继承范围，不把缺少 jobId 的单岗活动伪装为批次，投递不能使用批次范围替代逐岗证明。
