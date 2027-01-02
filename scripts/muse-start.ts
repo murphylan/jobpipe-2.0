@@ -7,6 +7,7 @@ import { buildExecutionContext } from "../lib/engine/execution-context.ts";
 import { runWithActivity } from "../lib/agent/run.ts";
 import { spawnSync } from "node:child_process";
 import { assertMuseIntegration } from "../lib/agent/muse-preflight.ts";
+import { resolveAgentWorkspace } from "../lib/agent/workspace.ts";
 const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
 let temp: string | undefined;
@@ -14,7 +15,7 @@ try {
   if (args.includes("--help")) {
     console.log("node scripts/muse-start.ts --stage <stage> --task-file <file> [--job-id <id>] [--muse-bin <binary>] [--preview] [--trust-workspace]");
   } else {
-    const base = realpathSync(path.resolve(import.meta.dirname, ".."));
+    const base = resolveAgentWorkspace(import.meta.dirname);
     const file = flag("--task-file");
     if (!file) throw new Error("--task-file required; task input must not contain secrets");
     const { readFileSync } = await import("node:fs");
@@ -27,7 +28,7 @@ try {
       const binary = flag("--muse-bin") ?? settings.museBinary;
       const inventory = spawnSync(binary, ["plugins", "inspect", "jobpipe-observer", "--json"], { cwd: base, encoding: "utf8" });
       if (inventory.status !== 0) throw new Error("Muse plugin inspection failed; install integrations/muse/jobpipe-observer and approve its hooks first");
-      assertMuseIntegration(JSON.parse(inventory.stdout));
+      assertMuseIntegration(JSON.parse(inventory.stdout), base);
       temp = mkdtempSync(path.join(tmpdir(), "jobpipe-muse-context-"));
       const promptFile = path.join(temp, "context.json");
       writeFileSync(promptFile, JSON.stringify(context, null, 2), { mode: 0o600 });

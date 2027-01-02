@@ -4,10 +4,11 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { buildExecutionContext } from "../lib/engine/execution-context.ts";
 import { publishEvent } from "../lib/agent/publish.ts";
+import { resolveAgentWorkspace } from "../lib/agent/workspace.ts";
 const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
 try {
-  const base = realpathSync(path.resolve(import.meta.dirname, ".."));
+  const base = resolveAgentWorkspace(import.meta.dirname);
   if (args.includes("--help") || !args.length) {
     console.log(`Hatch Muse uses the Mac device file channel, not a local CLI executable.\nSkill source: ${path.join(base, "integrations/muse/hatch/jobpipe_executor")}\nRead docs/runbooks/muse-hatch.md or Settings for installation.\nOptional Mac-side preparation: npm run muse -- --stage <stage> --task-file <file> [--job-id <id>] [--queue]\nWithout --queue, only print context metadata; never starts Muse or Engine.`);
   } else {
