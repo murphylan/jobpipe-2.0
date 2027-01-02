@@ -57,7 +57,7 @@ function planCs(taskId: string, overrides: Record<string, unknown> = {}): Generi
         { fieldKey: "sponsorship", pageLabel: "Require sponsorship?", plannedValue: "No", valueKind: "enum", source: { kind: "knowledge", ref: "k-sponsorship" }, key: true },
         { fieldKey: "resume", pageLabel: "Resume", plannedValue: "v1.pdf", valueKind: "file", source: { kind: "material", ref: "v1-job1" }, key: false },
       ],
-      approvalBasis: { kind: "batch-authorization", ref: "chat-batch-1" },
+      approvalBasis: { kind: "single-approval", ref: "chat-batch-1" },
       ...overrides,
     },
   };
