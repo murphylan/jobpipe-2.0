@@ -39,3 +39,5 @@ describe("shared business stages (separate from runtime)", () => {
   expect(pendingTasks([task], 20, "2026-10-29")).toHaveLength(0);
   expect(pendingTasks([{ ...task, appliedAt: "2026-10-30T01:00:00Z" }], 20, "2026-10-29")).toHaveLength(1);
 });
+import { pendingTasks as pt0014 } from "./task-state";
+describe("0014 isolation", () => { it("waiting A B C continue", () => { const t=(id:string,ws?:string):never=>({jobId:id,company:id,role:id,channel:"",businessStage:"apply",unfinished:true,runtime:{status:"idle",detail:"",source:"waiting",waitingStatus:ws},href:""} as never); expect(pt0014([t("a","open"),t("b"),t("c","answered"),t("d","parked")],2,undefined,{executableOnly:true}).map(x=>x.jobId)).toEqual(["b","c"]); }); });

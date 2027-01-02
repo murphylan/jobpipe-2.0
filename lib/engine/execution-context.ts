@@ -5,6 +5,7 @@ import path from "node:path";
 import { readKnowledge } from "../knowledge.ts";
 import { readGoals } from "../goals.ts";
 import { readTaskState } from "./task-state.ts";
+import { pendingTasks } from "../task-state.ts";
 import { quirksFileSchema } from "./schema.ts";
 import { STAGE_IDS } from "../activity-display.ts";
 
@@ -31,7 +32,7 @@ export function buildExecutionContext(base: string, stage: string, task: string,
     rules, knowledgeAvailable: existsSync(path.join(base, "data/knowledge.json")), knowledgeVersion: knowledge.version,
     knowledge: selected.map(e => ({ id: e.id, updatedAt: e.updatedAt, title: safe(e.title), body: safe(e.body) })),
     omittedKnowledgeCount: active.length - selected.length,
-    goals, ...(goalsError ? { goalsError } : {}),
+    goals, ...(goalsError ? { goalsError } : {}), executableJobs: pendingTasks(state.tasks, Infinity, undefined, { executableOnly: true }).map(t=>t.jobId),
     quirksVersion: quirks.version, quirks: quirks.quirks.map(q => ({ id: q.id, trigger: safe(q.trigger), action: safe(q.action) })),
     ...(job ? { job: { jobId: job.jobId, businessStage: job.businessStage, resumeVersion: job.resumeVersion, waitingId: job.runtime.waitingId, activityId: job.runtime.activityId } } : {}),
     ...(stage === "apply" && jobId ? { preflight: preflightApplicationSubmitted(base, jobId) } : {}),
