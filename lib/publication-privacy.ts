@@ -7,7 +7,7 @@ export function publicationFindings(file: string, content: string): PrivacyFindi
   if (/^(?:data|\.local-archive|\.vinext|node_modules|dist|\.aws|\.ssh|\.agents|\.codex)\//.test(file) || /^docs\/(?:reports|archive)\//.test(file)) add("private-or-generated-directory");
   if (/(?:^|\/)\.env(?:\..*)?$/.test(file) && !file.endsWith(".env.example")) add("local-environment");
   if (/\.bak(?:-|$)|backup.*\.json$|\.(?:pdf|csv|pem|key|p12|pfx|bundle|zip|tar\.gz)$/.test(file)) add("private-artifact");
-  if (/\/Users\/[A-Za-z0-9_.-]+\//.test(content)) add("absolute-user-path");
+  if (/\/Users\/[A-Za-z0-9_.-]+\//.test(content) || /[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s]+[\\/]/i.test(content)) add("absolute-user-path");
   if (/avatars\.githubusercontent\.com\/u\/\d+/.test(content)) add("personal-avatar");
   const emails = content.match(/[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? [];
   if (emails.some(email => !/@(?:[^@]*\.)?example\.(?:com|org|net|invalid|test)$/.test(email) && !/@localhost$/.test(email))) add("non-example-email");

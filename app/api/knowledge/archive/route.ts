@@ -1,3 +1,4 @@
+import { consoleWriteDenied } from "../../../../lib/console-protection.ts";
 import { enqueueKnowledge } from "../../../../lib/knowledge-inbox.ts";
 import { dataRoot } from "../../../../lib/data-root.ts";
 export const dynamic = "force-dynamic";
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request) {
   const baseDir = dataRoot();
+  const denied = consoleWriteDenied(req, baseDir);
+  if (denied) return denied;
   let body: unknown;
   try {
     body = await req.json();

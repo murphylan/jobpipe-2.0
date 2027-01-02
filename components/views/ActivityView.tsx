@@ -1,5 +1,6 @@
 "use client";
 
+import { consoleWriteHeaders } from "../../lib/console-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pollInForeground, fetchJson } from "../../lib/polling";
 import DetailDrawer from "../DetailDrawer";
@@ -543,7 +544,7 @@ export default function ActivityView() {
     try {
       const res = await fetch("/api/waiting", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await consoleWriteHeaders(),
         body: JSON.stringify({ waitingId, action, answer, scope: action === "answer" ? (answerScopes[waitingId] ?? "once") : undefined }),
       });
       if (!res.ok) {
@@ -572,7 +573,7 @@ export default function ActivityView() {
     try {
       const res = await fetch("/api/deletions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await consoleWriteHeaders(),
         body: JSON.stringify({ scope, id }),
       });
       if (!res.ok) {

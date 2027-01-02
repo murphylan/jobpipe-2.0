@@ -1,5 +1,6 @@
 "use client";
 
+import { consoleWriteHeaders } from "../../lib/console-client";
 import { useEffect, useState } from "react";
 import { BookOpen, Plus, Search } from "lucide-react";
 import type { Quirk } from "../../lib/datafiles";
@@ -65,12 +66,7 @@ export default function KnowledgeView({ quirks }: { quirks: Quirk[] }) {
     if (busy) return;
     setSubmitting(true); setFormError(""); setError(""); setNotice("");
     try {
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (payload && typeof payload === "object" && "action" in payload && payload.action === "delete") {
-        const response = await fetch("/api/console-token", { cache: "no-store" });
-        if (!response.ok) throw new Error("无法取得本地操作授权");
-        headers["x-console-token"] = (await response.json()).token;
-      }
+      const headers = await consoleWriteHeaders();
       const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload) });
       if (!response.ok) throw new Error("提交失败，请检查内容后重试");
       const queued = await response.json() as { taskId: string };

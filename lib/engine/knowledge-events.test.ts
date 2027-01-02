@@ -12,7 +12,7 @@ const dirs: string[] = [];
 const previous = process.env.PIPELINE_DIR;
 afterEach(() => { if (previous === undefined) delete process.env.PIPELINE_DIR; else process.env.PIPELINE_DIR = previous; dirs.splice(0).forEach(d => rmSync(d, { recursive: true, force: true })); });
 function fixture() { const base = mkdtempSync(path.join(tmpdir(), "jobpipe-knowledge-")); dirs.push(base); mkdirSync(path.join(base, "data/inbox"), { recursive: true }); process.env.PIPELINE_DIR = base; return base; }
-function req(body: unknown) { return new Request("http://localhost/api/knowledge", { method: "POST", body: JSON.stringify(body) }); }
+function req(body: unknown, authorized = true) { return new Request("http://localhost/api/knowledge", { method: "POST", headers: {host:"localhost",origin:"http://localhost",...(authorized?{"x-console-token":getConsoleToken(process.env.PIPELINE_DIR!)}:{})}, body: JSON.stringify(body) }); }
 async function submit(base: string, body: unknown, endpoint = POST) {
   const res = await endpoint(req(body)); expect(res.status).toBe(202);
   const value = await res.json(); const file = path.join(base, "data/inbox", `${value.taskId}.json`);
@@ -133,7 +133,7 @@ it("deletion requires explicit local confirmation and Engine evidence; untouched
   const entry = readKnowledge(base).entries.find(e => e.id === "k-" + added.taskId)!;
   const payload = { action: "delete", id: entry.id, expectedUpdatedAt: entry.updatedAt, confirmed: true };
   const original = readFileSync(path.join(base, "data/knowledge.json"), "utf8");
-  expect((await POST(req(payload))).status).toBe(403);
+  expect((await POST(req(payload,false))).status).toBe(403);
   const authorized = (body: unknown) => new Request("http://localhost/api/knowledge", { method: "POST", headers: { host: "localhost", origin: "http://localhost", "x-console-token": getConsoleToken(base) }, body: JSON.stringify(body) });
   expect((await POST(authorized({ ...payload, confirmed: false }))).status).toBe(400);
   expect(applyKnowledgeChanged(base, { taskId: "delete-no-evidence", event: "KNOWLEDGE_CHANGED", createdAt: new Date().toISOString(), payload }).ok).toBe(false);

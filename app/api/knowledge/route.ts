@@ -1,6 +1,6 @@
 import { enqueueKnowledge } from "../../../lib/knowledge-inbox.ts";
 import { dataRoot } from "../../../lib/data-root.ts";
-import { checkConsoleOrigin, getConsoleToken, validConsoleToken } from "../../../lib/console-protection.ts";
+import { consoleWriteDenied } from "../../../lib/console-protection.ts";
 import { isObject } from "../../../lib/engine/envelope.ts";
 import { searchKnowledge } from "../../../lib/knowledge.ts";
 
@@ -33,6 +33,8 @@ export async function GET(req: Request) {
  */
 export async function POST(req: Request) {
   const baseDir = dataRoot();
+  const denied = consoleWriteDenied(req, baseDir);
+  if (denied) return denied;
   let body: unknown;
   try {
     body = await req.json();
@@ -40,12 +42,6 @@ export async function POST(req: Request) {
     return Response.json({ error: "invalid-json" }, { status: 400 });
   }
   const deleting = isObject(body) && body.action === "delete";
-  if (deleting) {
-    if (!checkConsoleOrigin(req).ok) return Response.json({ error: "forbidden-origin" }, { status: 403 });
-    try {
-      if (!validConsoleToken(req.headers.get("x-console-token"), getConsoleToken(baseDir))) return Response.json({ error: "forbidden-token" }, { status: 403 });
-    } catch { return Response.json({ error: "console-token-unavailable" }, { status: 503 }); }
-  }
   const queued = enqueueKnowledge(baseDir, body, false, deleting);
   return queued ? Response.json(queued, { status: 202 }) : Response.json({ error: "invalid knowledge request" }, { status: 400 });
 }

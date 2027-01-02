@@ -11,11 +11,12 @@ import { listAttempts, listRuns } from "./console.ts";
 import { readReceipt } from "./receipt.ts";
 import { quirksFileSchema } from "./schema.ts";
 import { STAGE_IDS } from "../activity-display.ts";
+import { containsSecretMaterial } from "../secret-material.ts";
 
 /** Shared dependency projection; revisions and reread counters are informational only. */
 export function readContextMemory(base: string, now = Date.now()) {
   const sensitive = /password|passwd|api[_ -]?key|access[_ -]?token|密码|口令|私钥/i;
-  const safe = (text: string) => sensitive.test(text) ? "[敏感内容已省略；请通过凭证管理器获取]" : text;
+  const safe = (text: string) => (sensitive.test(text) || containsSecretMaterial(text)) ? "[敏感内容已省略；请通过凭证管理器获取]" : text;
   let knowledge: { id: string; updatedAt: string; title: string; body: string; sourceType?: string; sourceRef?: string; verified?: boolean; expiresAt?: string }[] = [];
   let knowledgeVersion = 0, omittedKnowledgeCount = 0;
   let knowledgeError: string | undefined;
@@ -63,9 +64,9 @@ export function buildExecutionContext(base: string, stage: string, task: string,
   const job = jobId ? state.tasks.find(t => t.jobId === jobId) : undefined;
   if (jobId && !job) throw new Error("context job not found");
   const content = {
-    schemaVersion: 1, workspace: path.resolve(base), stage, task,
+    schemaVersion: 1, workspace: path.resolve(base), stage, task: containsSecretMaterial(task) ? "[敏感内容已省略]" : task,
     rules, ...memory,
-    goals, ...(goalsError ? { goalsError } : {}), proactiveWork, ...(workSettingsError ? { workSettingsError } : {}), openAttempts: (()=>{try{return listAttempts(base).filter(a=>["recorded","uncertain","escalated"].includes(a.status)||(["confirmed","resolved-confirmed"].includes(a.status)&&!a.applicationId)).map(a=>({attemptId:a.attemptId,jobId:a.jobId,status:a.effectiveStatus,planId:a.planId,resumeVersion:a.resumeVersion,applicationId:a.applicationId}));}catch{return[]}})(), recentReceipts: (()=>{try{return listRuns(base).filter(r=>r.status==="committed"&&!["AGENT_CONTEXT_REQUESTED","AGENT_ACTIVITY"].includes(r.event)&&(()=>{const rc=readReceipt(base,r.taskId);return rc&&rc.event===r.event&&["committed","verified"].includes(rc.status);})()).slice(0,5).map(r=>({id:r.taskId,event:r.event,at:r.finishedAt}));}catch{return[]}})(), waitingJobs: state.tasks.filter(t=>t.runtime.waitingStatus).map(t=>({jobId:t.jobId,status:t.runtime.waitingStatus})), executableJobs: pendingTasks(state.tasks, Infinity, undefined, { executableOnly: true }).map(t=>t.jobId),
+    goals: goals.map(goal => JSON.parse(JSON.stringify(goal, (_key, value) => typeof value === "string" && containsSecretMaterial(value) ? "[敏感内容已省略]" : value))), ...(goalsError ? { goalsError } : {}), proactiveWork, ...(workSettingsError ? { workSettingsError } : {}), openAttempts: (()=>{try{return listAttempts(base).filter(a=>["recorded","uncertain","escalated"].includes(a.status)||(["confirmed","resolved-confirmed"].includes(a.status)&&!a.applicationId)).map(a=>({attemptId:a.attemptId,jobId:a.jobId,status:a.effectiveStatus,planId:a.planId,resumeVersion:a.resumeVersion,applicationId:a.applicationId}));}catch{return[]}})(), recentReceipts: (()=>{try{return listRuns(base).filter(r=>r.status==="committed"&&!["AGENT_CONTEXT_REQUESTED","AGENT_ACTIVITY"].includes(r.event)&&(()=>{const rc=readReceipt(base,r.taskId);return rc&&rc.event===r.event&&["committed","verified"].includes(rc.status);})()).slice(0,5).map(r=>({id:r.taskId,event:r.event,at:r.finishedAt}));}catch{return[]}})(), waitingJobs: state.tasks.filter(t=>t.runtime.waitingStatus).map(t=>({jobId:t.jobId,status:t.runtime.waitingStatus})), executableJobs: pendingTasks(state.tasks, Infinity, undefined, { executableOnly: true }).map(t=>t.jobId),
     ...(job ? { job: { jobId: job.jobId, businessStage: job.businessStage, resumeVersion: job.resumeVersion, waitingId: job.runtime.waitingId, activityId: job.runtime.activityId } } : {}),
     ...(stage === "apply" && jobId ? { preflight: preflightApplicationSubmitted(base, jobId) } : {}),
     requirements: ["Read the rules and context before work; report context digest in your first response.", "User approval is mandatory before applying. A context snapshot is not authorization; use Engine preflight immediately before submission.", "Publish semantic stage/progress/waiting events. Tool hooks prove execution only, never business success.", "Account method and vault references must be recorded as non-secret agent-context knowledge. Never put secret values in knowledge, prompts, hooks or Activity.", "Job goals describe user preferences for Agent judgment; a goal is not application authorization.", "Read committed Receipts and unfinished waiting items before retrying. Inbox submission alone is not completion. Unverified knowledge is a suggestion, never a confirmed personal fact. Ask only when a necessary fact is unresolved."],
