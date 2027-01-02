@@ -76,7 +76,7 @@ it("command-level start/status/stop across independent processes", async () => {
   const base = workspace(); initializeWorkspace(base);
   const port = 18787 + Math.floor(Math.random() * 500);
   const env = { ...process.env, PIPELINE_DIR: base, JOBPIPE_WEB_PORT: String(port) };
-  const root = new URL("../..", import.meta.url).pathname;
+  const root = fileURLToPath(new URL("../..", import.meta.url));
   const child = spawn(process.execPath, ["scripts/jobpipe.ts", "start"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
   try {
     await new Promise<void>((resolve, reject) => {
