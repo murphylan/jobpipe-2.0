@@ -9,10 +9,10 @@ const archives=fs.readdirSync(dir).filter(name=>name.endsWith(".zip"));
 if(archives.length!==1) throw new Error("Expected one platform archive");
 const archive=path.join(dir,archives[0]),expected=fs.readFileSync(archive+".sha256","utf8").split(/\s/)[0];
 if(createHash("sha256").update(fs.readFileSync(archive)).digest("hex")!==expected) throw new Error("Archive checksum mismatch");
-const temp=fs.mkdtempSync(path.join(os.tmpdir(),"jobpipe extract "));
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),"jobpipe extract 中文 "));
 let child:ReturnType<typeof spawn>|undefined;
 try {
- execFileSync("tar",["-xf",archive,"-C",temp],{stdio:"inherit"});
+ execFileSync("tar",["-xf",archive],{cwd:temp,stdio:"inherit"});
  const base=path.join(temp,archives[0].slice(0,-4));
  if(fs.existsSync(path.join(base,"data")))throw new Error("Release includes data directory");
  const release=JSON.parse(fs.readFileSync(path.join(base,"release.json"),"utf8"));
