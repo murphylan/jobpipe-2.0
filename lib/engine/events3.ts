@@ -155,7 +155,7 @@ export function applyQuirkLearned(baseDir: string, cs: GenericChangeSet): EventR
 
 export function applyAuthorizationChanged(baseDir: string, cs: GenericChangeSet): EventResult {
   const p=cs.payload as Record<string,unknown>; const auth=p.authorization as Record<string,unknown>|undefined; const revokeId=typeof p.revokeId==="string"?p.revokeId:null;
-  if(!auth&&!revokeId)return{ok:false,errors:["E_SCHEMA: authorization or revokeId required"]};
+  if(!auth&&!revokeId)return{ok:false,errors:["E_SCHEMA: authorization or revokeId required"]}; if(auth&&(!auth.id||!auth.approvalBasis||typeof auth.maxJobs!=="number"||auth.maxJobs<1||!auth.expiresAt||String(auth.expiresAt)<new Date().toISOString()))return{ok:false,errors:["E_SCHEMA: invalid authorization"]};
   let summary=""; const result=commitFiles(baseDir,cs.taskId,["authorizations.json","changelog.json"],()=>{
     const file=path.join(baseDir,"data","authorizations.json"); const data=existsSync(file)?readJsonFile(file) as {authorizations:Record<string,unknown>[];version:number}: {authorizations:[],version:0};
     if(revokeId){const a=data.authorizations.find(x=>x.id===revokeId); if(a)a.revoked=true;}
